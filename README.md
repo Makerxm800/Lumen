@@ -12,6 +12,7 @@ The latest release is **[Lumen v1.4.0](https://github.com/Makerxm800/Lumen/relea
 - Play, seek, adjust speed and volume, shuffle, repeat, and choose audio or subtitle tracks.
 - Preview video frames while scrubbing inline-playable videos, without subtitle overlays in the preview.
 - Zoom and pan supported videos, or compare two videos side by side.
+- Choose from eight saved themes, with a smooth-motion control that respects reduced-motion settings.
 - Keep playback preferences and library sorting between launches.
 
 ## Development and full documentation

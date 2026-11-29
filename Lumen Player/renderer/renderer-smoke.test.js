@@ -89,6 +89,27 @@ test("seek thumbnail is isolated from captions and the custom speed menu updates
   dom.window.close();
 });
 
+test("appearance themes and motion preference are interactive and persistent", async () => {
+  const dom = bootRenderer();
+  const { document, localStorage } = dom.window;
+  const cards = [...document.querySelectorAll("#themeGrid [data-theme-choice]")];
+  assert.equal(cards.length, 8);
+  document.querySelector('[data-theme-choice="ocean"]').click();
+  assert.equal(document.documentElement.dataset.theme, "ocean");
+  assert.equal(document.querySelector('[data-theme-choice="ocean"]').getAttribute("aria-pressed"), "true");
+
+  const motion = document.querySelector("#motionSwitch");
+  assert.equal(motion.getAttribute("aria-checked"), "true");
+  motion.click();
+  assert.equal(motion.getAttribute("aria-checked"), "false");
+  assert.equal(document.documentElement.classList.contains("motion-off"), true);
+  await new Promise((resolve) => dom.window.setTimeout(resolve, 220));
+  const saved = JSON.parse(localStorage.getItem("lumen-state"));
+  assert.equal(saved.theme, "ocean");
+  assert.equal(saved.smoothAnimations, false);
+  dom.window.close();
+});
+
 test("video zoom and split comparison controls are usable", async () => {
   const dom = bootRenderer();
   const { window } = dom;

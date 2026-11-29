@@ -23,6 +23,7 @@ Package the current platform with `npm run dist`. GitHub Actions tests the share
 - Play, pause, previous/next, seek, volume and mute, playback speed, shuffle, repeat, audio/subtitle tracks, and fullscreen controls are grouped with the player. Video seeking shows a lightweight frame preview without subtitle overlays.
 - Pinch or use zoom controls to inspect supported inline video; pan while zoomed, and compare two browser-playable videos in split view.
 - Ambient visuals, volume boost, and volume leveling are player-side controls; subtitle tracks remain available through the CC control.
+- Eight saved appearance themes, a smooth-motion preference that also honors the operating system’s reduced-motion setting, and Windows administrator restart support.
 - English and French interface options, live library search, and responsive sizing.
 - Background GitHub release checks with matching Windows/macOS ZIP downloads saved to Downloads. Packages are installed manually to avoid overwriting an app while it is running.
 - Keyboard shortcuts: Space play/pause, Left/Right seek, Up/Down volume, F fullscreen, M mute, N/P next/previous, Ctrl/Command+O open files, and Ctrl/Command+K search.

@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const net = require("node:net");
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const {
   MEDIA_EXTENSIONS,
   assetForPlatform,
@@ -28,7 +28,8 @@ const DEFAULT_STATE = {
   volumeBoost: false,
   stableVolume: false,
   annotations: true,
-  theme: "dark"
+  theme: "violet-night",
+  smoothAnimations: true
 };
 
 let mainWindow;
@@ -66,6 +67,37 @@ function getMpvExecutable() {
   }
   const choices = ["/opt/homebrew/bin/mpv", "/usr/local/bin/mpv", "/opt/local/bin/mpv", "/usr/bin/mpv"];
   return choices.find((candidate) => fs.existsSync(candidate)) || "mpv";
+}
+
+function isAdministrator() {
+  if (process.platform !== "win32") return typeof process.getuid === "function" && process.getuid() === 0;
+  try {
+    const result = spawnSync("powershell.exe", [
+      "-NoProfile", "-NonInteractive", "-Command",
+      "[Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent() | ForEach-Object { $_.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }"
+    ], { encoding: "utf8", windowsHide: true, timeout: 5000 });
+    return result.status === 0 && result.stdout.trim().toLowerCase() === "true";
+  } catch { return false; }
+}
+
+function relaunchAsAdministrator() {
+  if (process.platform !== "win32") throw new Error("Administrator restart is only available on Windows.");
+  if (isAdministrator()) return false;
+  return new Promise((resolve, reject) => {
+    const child = spawn("powershell.exe", [
+      "-NoProfile", "-NonInteractive", "-Command",
+      "Start-Process -FilePath $env:LUMEN_EXECUTABLE -Verb RunAs"
+    ], {
+      env: { ...process.env, LUMEN_EXECUTABLE: process.execPath },
+      windowsHide: true,
+      stdio: "ignore"
+    });
+    child.once("error", reject);
+    child.once("exit", (code) => {
+      if (code === 0) { app.quit(); resolve(true); }
+      else reject(new Error("Administrator access was cancelled or could not be started."));
+    });
+  });
 }
 
 function ipcAddress() {
@@ -171,7 +203,9 @@ async function saveState(state) {
     repeat: Math.max(0, Math.min(2, Number(state.repeat) || 0)),
     shuffle: Boolean(state.shuffle), ambient: Boolean(state.ambient),
     volumeBoost: Boolean(state.volumeBoost), stableVolume: Boolean(state.stableVolume),
-    annotations: Boolean(state.annotations), theme: "dark",
+    annotations: Boolean(state.annotations),
+    theme: ["midnight", "aurora", "ocean", "violet-night", "ember", "light", "paper", "system"].includes(state.theme) ? state.theme : "violet-night",
+    smoothAnimations: state.smoothAnimations !== false,
     library: Array.isArray(state.library) ? [...new Set(state.library.filter((item) => typeof item === "string"))].slice(0, 20000) : []
   };
   await fsp.mkdir(path.dirname(SETTINGS_FILE), { recursive: true });
@@ -210,6 +244,9 @@ async function scanFolder(root) {
 
 function registerIpc() {
   ipcMain.handle("app:version", () => APP_VERSION);
+  ipcMain.handle("app:platform", () => process.platform);
+  ipcMain.handle("app:is-admin", () => isAdministrator());
+  ipcMain.handle("app:restart-admin", () => relaunchAsAdministrator());
   ipcMain.handle("app:state-load", loadState);
   ipcMain.handle("app:state-save", (_event, state) => saveState(state));
   ipcMain.handle("files:open", async () => {
