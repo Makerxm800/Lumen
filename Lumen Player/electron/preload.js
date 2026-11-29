@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("lumen", Object.freeze({
   mpvStop: () => ipcRenderer.invoke("mpv:stop"),
   checkUpdate: () => ipcRenderer.invoke("update:check"),
   downloadUpdate: (release) => ipcRenderer.invoke("update:download", release),
+  applyUpdate: (downloaded) => ipcRenderer.invoke("update:apply", downloaded),
   onPlaybackError: (callback) => {
     const listener = (_event, message) => callback(String(message));
     ipcRenderer.on("playback-error", listener);

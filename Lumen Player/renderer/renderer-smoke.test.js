@@ -89,24 +89,27 @@ test("seek thumbnail is isolated from captions and the custom speed menu updates
   dom.window.close();
 });
 
-test("appearance themes and motion preference are interactive and persistent", async () => {
+test("only Light, Dark, and System themes are available and preferences persist", async () => {
   const dom = bootRenderer();
   const { document, localStorage } = dom.window;
   const cards = [...document.querySelectorAll("#themeGrid [data-theme-choice]")];
-  assert.equal(cards.length, 8);
-  document.querySelector('[data-theme-choice="ocean"]').click();
-  assert.equal(document.documentElement.dataset.theme, "ocean");
-  assert.equal(document.querySelector('[data-theme-choice="ocean"]').getAttribute("aria-pressed"), "true");
+  assert.deepEqual(cards.map((card) => card.dataset.themeChoice), ["dark", "light", "system"]);
+  document.querySelector('[data-theme-choice="system"]').click();
+  assert.equal(document.querySelector('[data-theme-choice="system"]').getAttribute("aria-pressed"), "true");
 
   const motion = document.querySelector("#motionSwitch");
   assert.equal(motion.getAttribute("aria-checked"), "true");
   motion.click();
   assert.equal(motion.getAttribute("aria-checked"), "false");
   assert.equal(document.documentElement.classList.contains("motion-off"), true);
+  const autoUpdate = document.querySelector("#autoUpdateSwitch");
+  autoUpdate.click();
+  assert.equal(autoUpdate.getAttribute("aria-checked"), "false");
   await new Promise((resolve) => dom.window.setTimeout(resolve, 220));
   const saved = JSON.parse(localStorage.getItem("lumen-state"));
-  assert.equal(saved.theme, "ocean");
+  assert.equal(saved.theme, "system");
   assert.equal(saved.smoothAnimations, false);
+  assert.equal(saved.autoUpdate, false);
   dom.window.close();
 });
 
@@ -156,6 +159,10 @@ test("navigation, search, settings, repeat, and language controls respond", asyn
   document.querySelector('[data-page="library"]').click();
   assert.equal(document.querySelector("#pageHeading").textContent, "Library");
   assert.equal(document.querySelector("#libraryCount").textContent, "2 items");
+  assert.equal(document.querySelector("#libraryList").classList.contains("library-grid"), true);
+  document.querySelector("#libraryListView").click();
+  assert.equal(document.querySelector("#libraryList").classList.contains("library-grid"), false);
+  document.querySelector("#libraryGridView").click();
   const sort = document.querySelector("#sortSelect");
   sort.value = "name-desc";
   sort.dispatchEvent(new Event("change", { bubbles: true }));
@@ -184,8 +191,12 @@ test("navigation, search, settings, repeat, and language controls respond", asyn
   assert.equal(document.querySelectorAll(".toggle-row").length, 0, "playback toggles belong in the player controls");
   document.querySelector(".library-remove").click();
   assert.equal(document.querySelector("#queueCount").textContent, "1");
+  const savedState = JSON.parse(dom.window.localStorage.getItem("lumen-state"));
+  assert.deepEqual(savedState.library, ["/video/Night.mkv"], "removal is written immediately");
   await new Promise((resolve) => dom.window.setTimeout(resolve, 220));
-  assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("lumen-state")).library, ["/video/Night.mkv"]);
+  const settledState = JSON.parse(dom.window.localStorage.getItem("lumen-state"));
+  assert.deepEqual(settledState.library, ["/video/Night.mkv"]);
+  assert.equal(settledState.libraryView, "grid");
   document.querySelector("#repeatButton").click();
   assert.equal(document.querySelector("#repeatButton").classList.contains("selected"), true);
   assert.equal(document.querySelector("#repeatOneBadge").classList.contains("hidden"), true);

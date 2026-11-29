@@ -2,7 +2,7 @@ const API = window.lumen || null;
 const IS_ELECTRON = Boolean(API);
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
-const DEFAULTS = { language: "system", library: [], librarySort: "recent", volume: 80, speed: 1, repeat: 0, shuffle: false, ambient: true, volumeBoost: false, stableVolume: false, annotations: true, theme: "violet-night", smoothAnimations: true };
+const DEFAULTS = { language: "system", library: [], librarySort: "recent", libraryView: "grid", volume: 80, speed: 1, repeat: 0, shuffle: false, ambient: true, volumeBoost: false, stableVolume: false, annotations: true, theme: "dark", smoothAnimations: true, autoUpdate: true };
 const ICONS = {
   play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
@@ -45,12 +45,14 @@ const FR = {
   "Video is playing in Lumen": "La vidéo est en lecture dans Lumen", "This format is using the full mpv playback engine.": "Ce format utilise le moteur mpv.",
   "Playback speed": "Vitesse de lecture", "Nothing here yet": "Rien pour le moment", "Update available": "Mise à jour disponible",
   "You have the latest version": "Vous avez la dernière version", "Checking for updates…": "Recherche des mises à jour…",
-  "Downloaded packages are installed manually; close Lumen, extract the ZIP, and replace the app files.": "Installez la mise à jour manuellement : fermez Lumen, décompressez le ZIP et remplacez l’application.",
+  "Lumen downloads updates securely from its official release and installs them when you restart.": "Lumen télécharge les mises à jour depuis ses publications officielles et les installe au redémarrage.",
+  "Automatic updates": "Mises à jour automatiques", "Download in the background and apply automatically when you quit.": "Téléchargez en arrière-plan et appliquez automatiquement à la fermeture.",
+  "Restart and install": "Redémarrer et installer", "Update ready": "Mise à jour prête", "Downloading update…": "Téléchargement de la mise à jour…", "Update downloaded. Restart to install.": "Mise à jour téléchargée. Redémarrez pour l’installer.",
   Appearance: "Apparence", Theme: "Thème", Motion: "Animations", General: "Général", "Smooth animations": "Animations fluides",
   "Hover, click and slide effects. Turn off for a calmer, faster feel.": "Effets au survol, au clic et au déplacement. Désactivez-les pour une interface plus calme.",
   Administrator: "Administrateur", "Start as administrator": "Démarrer en tant qu’administrateur", "Windows only · restarts the app with elevated access.": "Windows uniquement · redémarre l’application avec des droits élevés.",
   "Running as administrator": "Exécution en tant qu’administrateur", "Restarting with administrator access…": "Redémarrage avec les droits administrateur…",
-  "Midnight": "Minuit", "Aurora": "Aurore", "Ocean": "Océan", "Violet Night": "Nuit violette", "Ember": "Braise", Light: "Clair", Paper: "Papier", "Match system": "Selon le système"
+  Dark: "Sombre", Light: "Clair", System: "Système"
 };
 
 let state = { ...DEFAULTS };
@@ -123,11 +125,15 @@ function localize() {
   $("#adminDescription").textContent = tr("Windows only · restarts the app with elevated access.");
   $$(".theme-card [data-theme-name]").forEach((node) => { node.textContent = tr(node.dataset.themeName); });
   $(".update-heading h3").textContent = tr("Software updates");
+  $(".update-auto-row .setting-copy strong").textContent = tr("Automatic updates");
+  $(".update-auto-row .setting-copy span").textContent = tr("Download in the background and apply automatically when you quit.");
   $("#checkUpdatesButton").textContent = tr("Check again");
   $("#downloadUpdateButton").textContent = tr("Download update");
-  $("#showUpdateButton").textContent = tr("Show download");
+  $("#downloadUpdateButton").textContent = tr(updateDownloaded ? "Restart and install" : "Download update");
+  $("#autoUpdateSwitch").setAttribute("aria-checked", String(state.autoUpdate !== false));
+  $("#autoUpdateSwitch").classList.toggle("on", state.autoUpdate !== false);
   $("#doneSettings").textContent = tr("Done");
-  $(".update-hint").textContent = tr("Downloaded packages are installed manually; close Lumen, extract the ZIP, and replace the app files.");
+  $(".update-hint").textContent = tr("Lumen downloads updates securely from its official release and installs them when you restart.");
   $("#libraryAddFiles").lastChild.textContent = tr("Add files");
   $("#libraryAddFolder").lastChild.textContent = tr("Add folder");
   $("#queueLibraryButton").firstChild.textContent = tr("Open library ");
@@ -166,13 +172,15 @@ function itemForPath(filePath, file = null) {
   const audioExt = new Set(["MP3", "FLAC", "WAV", "OGG", "OGA", "OPUS", "M4A", "AAC", "WMA", "AIFF", "AIF", "APE", "AC3", "AMR", "WV"]);
   return { path: file ? `browser://${file.name}` : raw, realPath: file ? "" : raw, name, extension: ext, kind: audioExt.has(ext) ? "audio" : "video", file };
 }
-function persist() {
+function persist(immediate = false) {
   state.library = items.filter((item) => !item.path.startsWith("browser://")).map((item) => item.path);
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
+  const save = () => {
     if (API) API.saveState(state).catch(() => {});
     else localStorage.setItem("lumen-state", JSON.stringify({ ...state, library: state.library }));
-  }, 180);
+  };
+  clearTimeout(saveTimer);
+  if (immediate) save();
+  else saveTimer = setTimeout(save, 180);
 }
 function addPaths(paths, files = []) {
   const fileMap = new Map();
@@ -188,7 +196,7 @@ function addPaths(paths, files = []) {
     const key = normalizePath(item.path);
     if (!seen.has(key)) { seen.add(key); items.push(item); added++; }
   }
-  renderQueue(); renderLibrary(); persist();
+  renderQueue(); renderLibrary(); persist(true);
   if (added) notify(`${added} ${added === 1 ? "item" : "items"} added`);
 }
 async function chooseFiles() {
@@ -541,7 +549,7 @@ function removeItem(index) {
   if (removed?.path === currentPath) stopPlayback();
   if (index < queueIndex) queueIndex--;
   if (queueIndex >= items.length) queueIndex = items.length - 1;
-  renderQueue(); renderLibrary(); persist();
+  renderQueue(); renderLibrary(); persist(true);
 }
 function renderLibrary() {
   const query = $("#librarySearch").value.trim().toLocaleLowerCase();
@@ -559,6 +567,11 @@ function renderLibrary() {
   const visible = matches.map(({ item }) => item);
   const count = visible.length;
   $("#libraryCount").textContent = `${count} ${tr("items")}${kind !== "all" ? ` · ${tr(kind === "audio" ? "Audio" : "Video")}` : ""}`;
+  $("#libraryList").classList.toggle("library-grid", (state.libraryView || "grid") === "grid");
+  $("#libraryGridView").classList.toggle("active", (state.libraryView || "grid") === "grid");
+  $("#libraryListView").classList.toggle("active", state.libraryView === "list");
+  $("#libraryGridView").setAttribute("aria-pressed", String((state.libraryView || "grid") === "grid"));
+  $("#libraryListView").setAttribute("aria-pressed", String(state.libraryView === "list"));
   $("#heroLibraryCount").textContent = String(items.length);
   $("#libraryEmpty").classList.toggle("hidden", count > 0);
   $("#libraryList").classList.toggle("hidden", count === 0);
@@ -568,7 +581,7 @@ function renderLibrary() {
   const list = $("#libraryList"); list.replaceChildren();
   const fragment = document.createDocumentFragment();
   for (const item of visible) {
-    const row = document.createElement("div"); row.className = "library-row";
+    const row = document.createElement("article"); row.className = `library-row ${item.kind === "audio" ? "media-audio" : "media-video"}${item.path === currentPath ? " is-playing" : ""}`;
     const play = document.createElement("button"); play.className = "library-play"; play.setAttribute("aria-label", `${tr("Play")} ${item.name}`); play.innerHTML = ICONS.play;
     play.addEventListener("click", () => playPath(item.path));
     const copy = document.createElement("div"); copy.className = "library-row-copy";
@@ -772,12 +785,12 @@ function toggleMute() {
   if (state.volume > 0) { state.lastVolume = state.volume; setVolume(0); }
   else setVolume(Math.max(1, Number(state.lastVolume) || 80));
 }
-const THEME_IDS = ["midnight", "aurora", "ocean", "violet-night", "ember", "light", "paper", "system"];
+const THEME_IDS = ["dark", "light", "system"];
 function applyTheme(theme = state.theme) {
-  const selected = THEME_IDS.includes(theme) ? theme : "violet-night";
+  const selected = THEME_IDS.includes(theme) ? theme : "dark";
   state.theme = selected;
   const resolved = selected === "system"
-    ? (typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "midnight")
+    ? (typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
     : selected;
   document.documentElement.dataset.theme = resolved;
   $$(".theme-card").forEach((card) => {
@@ -947,7 +960,7 @@ function drawVisualizer(timestamp = 0) {
 }
 async function checkForUpdates() {
   const status = $("#updateStatus"); status.className = "update-status"; status.textContent = tr("Checking for updates…");
-  $("#downloadUpdateButton").classList.add("hidden"); $("#showUpdateButton").classList.add("hidden");
+  $("#downloadUpdateButton").classList.add("hidden");
   try {
     if (!API) throw new Error("Open the installed desktop app to check for releases.");
     const result = await API.checkUpdate();
@@ -961,31 +974,51 @@ async function checkForUpdates() {
     const link = document.createElement("button"); link.className = "track-link"; link.textContent = tr("Release notes");
     link.addEventListener("click", () => API.openExternal(updateRelease.pageUrl));
     status.append(" ", link);
+    if (state.autoUpdate !== false) await downloadUpdate();
   } catch (error) {
     status.textContent = error.message || "Could not check for updates."; status.classList.add("error");
   }
 }
 async function downloadUpdate() {
   if (!API || !updateRelease) return;
-  $("#downloadUpdateButton").disabled = true;
-  $("#downloadUpdateButton").textContent = "Downloading…";
-  $("#updateStatus").textContent = `Downloading ${updateRelease.assetName}…`;
+  const button = $("#downloadUpdateButton");
+  button.disabled = true;
+  button.textContent = tr("Downloading update…");
+  $("#updateStatus").textContent = `${tr("Downloading update…")} ${updateRelease.assetName}`;
   try {
     updateDownloaded = await API.downloadUpdate(updateRelease);
-    $("#updateStatus").textContent = `Downloaded v${updateDownloaded.version} to Downloads.`;
+    $("#updateStatus").textContent = `${tr("Update downloaded. Restart to install.")} · v${updateDownloaded.version}`;
     $("#updateStatus").className = "update-status ok";
-    $("#showUpdateButton").classList.remove("hidden");
-    notify(`Lumen v${updateDownloaded.version} downloaded`);
+    button.textContent = tr("Restart and install");
+    notify(`Lumen v${updateDownloaded.version} is ready to install`);
   } catch (error) {
     $("#updateStatus").textContent = error.message || "Update download failed.";
     $("#updateStatus").className = "update-status error";
+    button.textContent = tr("Download update");
   } finally {
-    $("#downloadUpdateButton").disabled = false;
-    $("#downloadUpdateButton").textContent = tr("Download update");
+    button.disabled = false;
   }
 }
-function showDownloadedUpdate() {
-  if (updateDownloaded && API) API.revealFile(updateDownloaded.path);
+async function installDownloadedUpdate() {
+  if (!API || !updateDownloaded) return downloadUpdate();
+  const button = $("#downloadUpdateButton");
+  button.disabled = true;
+  $("#updateStatus").textContent = tr("Installing update…");
+  try {
+    await API.applyUpdate(updateDownloaded);
+    $("#updateStatus").textContent = tr("Restarting to install update…");
+  } catch (error) {
+    $("#updateStatus").textContent = error.message || "Could not install the update.";
+    $("#updateStatus").className = "update-status error";
+    button.disabled = false;
+  }
+}
+function toggleAutoUpdates() {
+  state.autoUpdate = state.autoUpdate === false;
+  $("#autoUpdateSwitch").setAttribute("aria-checked", String(state.autoUpdate));
+  $("#autoUpdateSwitch").classList.toggle("on", state.autoUpdate);
+  persist();
+  if (state.autoUpdate && updateRelease && !updateDownloaded) downloadUpdate();
 }
 
 function wireEvents() {
@@ -1052,6 +1085,8 @@ function wireEvents() {
   $("#librarySearch").addEventListener("input", renderLibrary);
   $("#typeFilter").addEventListener("change", renderLibrary);
   $("#sortSelect").addEventListener("change", () => { state.librarySort = $("#sortSelect").value; persist(); renderLibrary(); });
+  $("#libraryGridView").addEventListener("click", () => { state.libraryView = "grid"; persist(); renderLibrary(); });
+  $("#libraryListView").addEventListener("click", () => { state.libraryView = "list"; persist(); renderLibrary(); });
   $("#languageSelect").addEventListener("change", (event) => { state.language = event.target.value; localize(); persist(); });
   $$("#themeGrid [data-theme-choice]").forEach((button) => button.addEventListener("click", () => setTheme(button.dataset.themeChoice)));
   $("#motionSwitch").onclick = toggleSmoothAnimations;
@@ -1063,8 +1098,8 @@ function wireEvents() {
     reducedMotion.addEventListener?.("change", applyMotionPreference);
   }
   $("#checkUpdatesButton").onclick = checkForUpdates;
-  $("#downloadUpdateButton").onclick = downloadUpdate;
-  $("#showUpdateButton").onclick = showDownloadedUpdate;
+  $("#downloadUpdateButton").onclick = () => updateDownloaded ? installDownloadedUpdate() : downloadUpdate();
+  $("#autoUpdateSwitch").onclick = toggleAutoUpdates;
 
   $("#browserFileInput").addEventListener("change", (event) => {
     const files = [...event.target.files];

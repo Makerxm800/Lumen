@@ -23,9 +23,9 @@ Package the current platform with `npm run dist`. GitHub Actions tests the share
 - Play, pause, previous/next, seek, volume and mute, playback speed, shuffle, repeat, audio/subtitle tracks, and fullscreen controls are grouped with the player. Video seeking shows a lightweight frame preview without subtitle overlays.
 - Pinch or use zoom controls to inspect supported inline video; pan while zoomed, and compare two browser-playable videos in split view.
 - Ambient visuals, volume boost, and volume leveling are player-side controls; subtitle tracks remain available through the CC control.
-- Eight saved appearance themes, a smooth-motion preference that also honors the operating system’s reduced-motion setting, and Windows administrator restart support.
+- Three saved appearance choices (Light, Dark, and System), a smooth-motion preference that honors the operating system’s reduced-motion setting, and Windows administrator restart support.
 - English and French interface options, live library search, and responsive sizing.
-- Background GitHub release checks with matching Windows/macOS ZIP downloads saved to Downloads. Packages are installed manually to avoid overwriting an app while it is running.
+- Background GitHub release checks and optional automatic downloads for Windows/macOS. After downloading, updates are applied automatically when you quit; you can also choose Restart and install. No manual extraction is needed.
 - Keyboard shortcuts: Space play/pause, Left/Right seek, Up/Down volume, F fullscreen, M mute, N/P next/previous, Ctrl/Command+O open files, and Ctrl/Command+K search.
 
 The built-in Chromium decoder is used for supported media. Other codecs and containers use mpv. On macOS, mpv opens its own playback window; fullscreen and playback controls remain available in Lumen. DRM-protected, damaged, and unusual media are not guaranteed to work.
