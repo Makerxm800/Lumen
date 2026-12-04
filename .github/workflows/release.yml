@@ -40,14 +40,9 @@ jobs:
             asset: Windows-x64
             platform: win
             arch: x64
-          - runner: macos-15
-            asset: macOS-arm64
-            platform: mac
-            arch: arm64
           - runner: macos-15-intel
-            asset: macOS-x86_64
+            asset: macOS
             platform: mac
-            arch: x64
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -75,9 +70,9 @@ jobs:
         if: matrix.platform == 'win'
         run: npm run dist -- --win zip --x64
 
-      - name: Package macOS app
+      - name: Package macOS x64 and arm64 apps on one runner
         if: matrix.platform == 'mac'
-        run: npm run dist -- --mac zip dmg --${{ matrix.arch }}
+        run: npm run dist -- --mac zip dmg --x64 --arm64
 
       - name: Verify release artifacts
         shell: bash
@@ -85,8 +80,12 @@ jobs:
           set -euo pipefail
           case "${{ matrix.asset }}" in
             Windows-x64) test -s dist/Lumen-Windows-x64.zip ;;
-            macOS-arm64) test -s dist/Lumen-macOS-arm64.zip; test -s dist/Lumen-macOS-arm64.dmg ;;
-            macOS-x86_64) test -s dist/Lumen-macOS-x64.zip; test -s dist/Lumen-macOS-x64.dmg ;;
+            macOS)
+              test -s dist/Lumen-macOS-arm64.zip
+              test -s dist/Lumen-macOS-arm64.dmg
+              test -s dist/Lumen-macOS-x64.zip
+              test -s dist/Lumen-macOS-x64.dmg
+              ;;
           esac
 
       - name: Upload platform artifact
