@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const net = require("node:net");
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const {
   MEDIA_EXTENSIONS,
   assetForPlatform,
@@ -20,6 +20,7 @@ const DEFAULT_STATE = {
   language: "system",
   library: [],
   librarySort: "recent",
+  libraryView: "grid",
   volume: 80,
   speed: 1,
   repeat: 0,
@@ -28,7 +29,9 @@ const DEFAULT_STATE = {
   volumeBoost: false,
   stableVolume: false,
   annotations: true,
-  theme: "dark"
+  theme: "dark",
+  smoothAnimations: true,
+  autoUpdate: true
 };
 
 let mainWindow;
@@ -36,6 +39,9 @@ let mpvProcess;
 let mpvSocketPath;
 let mpvRequestId = 1;
 let mpvTracksCache = [];
+let autoUpdateEnabled = true;
+let stagedUpdate = null;
+let updateApplyStarted = false;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -66,6 +72,37 @@ function getMpvExecutable() {
   }
   const choices = ["/opt/homebrew/bin/mpv", "/usr/local/bin/mpv", "/opt/local/bin/mpv", "/usr/bin/mpv"];
   return choices.find((candidate) => fs.existsSync(candidate)) || "mpv";
+}
+
+function isAdministrator() {
+  if (process.platform !== "win32") return typeof process.getuid === "function" && process.getuid() === 0;
+  try {
+    const result = spawnSync("powershell.exe", [
+      "-NoProfile", "-NonInteractive", "-Command",
+      "[Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent() | ForEach-Object { $_.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }"
+    ], { encoding: "utf8", windowsHide: true, timeout: 5000 });
+    return result.status === 0 && result.stdout.trim().toLowerCase() === "true";
+  } catch { return false; }
+}
+
+function relaunchAsAdministrator() {
+  if (process.platform !== "win32") throw new Error("Administrator restart is only available on Windows.");
+  if (isAdministrator()) return false;
+  return new Promise((resolve, reject) => {
+    const child = spawn("powershell.exe", [
+      "-NoProfile", "-NonInteractive", "-Command",
+      "Start-Process -FilePath $env:LUMEN_EXECUTABLE -Verb RunAs"
+    ], {
+      env: { ...process.env, LUMEN_EXECUTABLE: process.execPath },
+      windowsHide: true,
+      stdio: "ignore"
+    });
+    child.once("error", reject);
+    child.once("exit", (code) => {
+      if (code === 0) { app.quit(); resolve(true); }
+      else reject(new Error("Administrator access was cancelled or could not be started."));
+    });
+  });
 }
 
 function ipcAddress() {
@@ -154,8 +191,10 @@ async function readState() {
 async function loadState() {
   try {
     const parsed = JSON.parse(await fsp.readFile(SETTINGS_FILE, "utf8"));
+    autoUpdateEnabled = parsed.autoUpdate !== false;
     return { ...DEFAULT_STATE, ...parsed, library: Array.isArray(parsed.library) ? parsed.library : [] };
   } catch {
+    autoUpdateEnabled = true;
     return { ...DEFAULT_STATE, library: [] };
   }
 }
@@ -166,15 +205,20 @@ async function saveState(state) {
     ...DEFAULT_STATE,
     language: ["system", "en", "fr"].includes(state.language) ? state.language : "system",
     librarySort: ["recent", "name-asc", "name-desc", "type"].includes(state.librarySort) ? state.librarySort : "recent",
+    libraryView: ["grid", "list"].includes(state.libraryView) ? state.libraryView : "grid",
     volume: Math.max(0, Math.min(state.volumeBoost ? 130 : 100, Number(state.volume) || 0)),
     speed: Math.max(0.25, Math.min(3, Number(state.speed) || 1)),
     repeat: Math.max(0, Math.min(2, Number(state.repeat) || 0)),
     shuffle: Boolean(state.shuffle), ambient: Boolean(state.ambient),
     volumeBoost: Boolean(state.volumeBoost), stableVolume: Boolean(state.stableVolume),
-    annotations: Boolean(state.annotations), theme: "dark",
+    annotations: Boolean(state.annotations),
+    theme: ["dark", "light", "system"].includes(state.theme) ? state.theme : "dark",
+    smoothAnimations: state.smoothAnimations !== false,
+    autoUpdate: state.autoUpdate !== false,
     library: Array.isArray(state.library) ? [...new Set(state.library.filter((item) => typeof item === "string"))].slice(0, 20000) : []
   };
   await fsp.mkdir(path.dirname(SETTINGS_FILE), { recursive: true });
+  autoUpdateEnabled = safe.autoUpdate;
   const temporary = `${SETTINGS_FILE}.tmp`;
   await fsp.writeFile(temporary, JSON.stringify(safe, null, 2));
   await fsp.rename(temporary, SETTINGS_FILE);
@@ -210,6 +254,9 @@ async function scanFolder(root) {
 
 function registerIpc() {
   ipcMain.handle("app:version", () => APP_VERSION);
+  ipcMain.handle("app:platform", () => process.platform);
+  ipcMain.handle("app:is-admin", () => isAdministrator());
+  ipcMain.handle("app:restart-admin", () => relaunchAsAdministrator());
   ipcMain.handle("app:state-load", loadState);
   ipcMain.handle("app:state-save", (_event, state) => saveState(state));
   ipcMain.handle("files:open", async () => {
@@ -297,6 +344,7 @@ function registerIpc() {
   });
   ipcMain.handle("update:check", checkForUpdate);
   ipcMain.handle("update:download", (_event, release) => downloadUpdate(release));
+  ipcMain.handle("update:apply", (_event, downloaded) => applyUpdate(downloaded));
 }
 
 async function checkForUpdate() {
@@ -327,23 +375,77 @@ async function downloadUpdate(release) {
   if (!response.ok) throw new Error(`Update download failed (${response.status}).`);
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length < 1024 || bytes.length > 600 * 1024 * 1024) throw new Error("The update package looks incomplete or unexpectedly large.");
-  const downloads = app.getPath("downloads");
-  await fsp.mkdir(downloads, { recursive: true });
-  const destination = path.join(downloads, release.assetName);
+  const updatesDirectory = path.join(app.getPath("userData"), "updates");
+  await fsp.mkdir(updatesDirectory, { recursive: true });
+  const destination = path.join(updatesDirectory, release.assetName);
   const temp = `${destination}.part`;
   await fsp.writeFile(temp, bytes);
   await fsp.rm(destination, { force: true });
   await fsp.rename(temp, destination);
-  return { path: destination, version: release.version, assetName: release.assetName };
+  stagedUpdate = { path: destination, version: release.version, assetName: release.assetName };
+  return stagedUpdate;
 }
 
-app.whenReady().then(() => {
+async function applyUpdate(downloaded) {
+  if (!downloaded || typeof downloaded.path !== "string" || typeof downloaded.assetName !== "string") throw new Error("The downloaded update details are invalid.");
+  const expected = assetForPlatform(process.platform, process.arch);
+  const updatesDirectory = path.resolve(app.getPath("userData"), "updates");
+  const archivePath = path.resolve(downloaded.path);
+  if (downloaded.assetName !== expected || path.dirname(archivePath) !== updatesDirectory || path.basename(archivePath) !== expected || !fs.existsSync(archivePath)) {
+    throw new Error("The update package is not a verified package for this installation.");
+  }
+  if (process.platform === "win32") {
+    await fsp.access(path.dirname(process.execPath), fs.constants.W_OK);
+    const helperPath = path.join(updatesDirectory, "apply-update.ps1");
+    const helper = `param([int]$ProcessId,[string]$ArchivePath,[string]$InstallDir)\n$ErrorActionPreference = 'Stop'\n$stage = Join-Path $env:TEMP ('lumen-update-' + [guid]::NewGuid().ToString('N'))\ntry {\n  Wait-Process -Id $ProcessId -ErrorAction SilentlyContinue\n  Expand-Archive -LiteralPath $ArchivePath -DestinationPath $stage -Force\n  $exe = Get-ChildItem -LiteralPath $stage -Filter 'Lumen.exe' -File -Recurse | Select-Object -First 1\n  if (-not $exe) { throw 'The update archive does not contain Lumen.exe' }\n  Get-ChildItem -LiteralPath $exe.Directory.FullName -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $InstallDir -Recurse -Force }\n  Start-Process -FilePath (Join-Path $InstallDir 'Lumen.exe')\n} finally { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }\n`;
+    await fsp.writeFile(helperPath, helper, "utf8");
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helperPath, "-ProcessId", String(process.pid), "-ArchivePath", archivePath, "-InstallDir", path.dirname(process.execPath)], { detached: true, windowsHide: true, stdio: "ignore" });
+    child.once("error", (error) => { updateApplyStarted = false; stagedUpdate = downloaded; console.error("Could not start the update helper:", error); });
+    updateApplyStarted = true;
+    stagedUpdate = null;
+    child.unref();
+    app.quit();
+    return true;
+  }
+
+  if (process.platform === "darwin") {
+    let bundlePath = path.dirname(process.execPath);
+    while (bundlePath !== path.dirname(bundlePath) && !bundlePath.endsWith(".app")) bundlePath = path.dirname(bundlePath);
+    if (!bundlePath.endsWith(".app")) throw new Error("Could not locate the Lumen application bundle for updating.");
+    await fsp.access(path.dirname(bundlePath), fs.constants.W_OK);
+    const helperPath = path.join(updatesDirectory, "apply-update.sh");
+    const helper = `#!/bin/sh\nset -eu\npid="$1"; archive="$2"; target="$3"\nwhile kill -0 "$pid" 2>/dev/null; do sleep 1; done\nparent="$(dirname "$target")"\nstage="$(mktemp -d "$parent/.lumen-update.XXXXXX")"\nbackup="$target.lumen-old"\ncleanup() { rm -rf "$stage"; }\ntrap cleanup EXIT\nditto -x -k "$archive" "$stage"\nfresh="$(find "$stage" -type d -name '*.app' -print -quit)"\n[ -n "$fresh" ] || { echo 'No application bundle in update archive' >&2; exit 1; }\nrm -rf "$backup"\nmv "$target" "$backup"\nif ditto "$fresh" "$target"; then rm -rf "$backup"; open "$target"; else rm -rf "$target"; mv "$backup" "$target"; exit 1; fi\n`;
+    await fsp.writeFile(helperPath, helper, { encoding: "utf8", mode: 0o700 });
+    const child = spawn("/bin/sh", [helperPath, String(process.pid), archivePath, bundlePath], { detached: true, stdio: "ignore" });
+    child.once("error", (error) => { updateApplyStarted = false; stagedUpdate = downloaded; console.error("Could not start the update helper:", error); });
+    updateApplyStarted = true;
+    stagedUpdate = null;
+    child.unref();
+    app.quit();
+    return true;
+  }
+  throw new Error("Automatic installation is not supported on this platform.");
+}
+
+app.whenReady().then(async () => {
   registerIpc();
+  await loadState();
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
-app.on("before-quit", () => {
+app.on("before-quit", (event) => {
+  if (stagedUpdate && autoUpdateEnabled && !updateApplyStarted) {
+    event.preventDefault();
+    const pending = stagedUpdate;
+    applyUpdate(pending).catch((error) => {
+      console.error("Automatic update installation failed:", error);
+      stagedUpdate = null;
+      updateApplyStarted = true;
+      app.quit();
+    });
+    return;
+  }
   if (mpvProcess && mpvProcess.exitCode === null) mpvProcess.kill();
   if (process.platform !== "win32" && mpvSocketPath) { try { fs.rmSync(mpvSocketPath, { force: true }); } catch {} }
 });

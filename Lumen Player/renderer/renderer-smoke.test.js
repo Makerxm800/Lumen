@@ -48,6 +48,26 @@ test("renderer boots with matching elements, no broken selectors, and an idle pl
   dom.window.close();
 });
 
+test("Ctrl+K and Command+K focus and select Library search", () => {
+  const dom = bootRenderer();
+  const { document, KeyboardEvent } = dom.window;
+  const search = document.querySelector("#librarySearch");
+  const ctrlShortcut = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true });
+  document.body.dispatchEvent(ctrlShortcut);
+  assert.equal(ctrlShortcut.defaultPrevented, true);
+  assert.equal(document.querySelector("#pageHeading").textContent, "Library");
+  assert.equal(document.activeElement, search);
+
+  search.value = "artist title";
+  const commandShortcut = new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true, cancelable: true });
+  search.dispatchEvent(commandShortcut);
+  assert.equal(commandShortcut.defaultPrevented, true);
+  assert.equal(search.selectionStart, 0);
+  assert.equal(search.selectionEnd, search.value.length);
+  assert.equal(document.querySelector("#librarySearchShortcut").textContent, "Ctrl K");
+  dom.window.close();
+});
+
 test("media selection and play/pause controls update the player state", async () => {
   const dom = bootRenderer();
   const { window } = dom;
@@ -86,6 +106,30 @@ test("seek thumbnail is isolated from captions and the custom speed menu updates
   assert.equal(document.querySelector('#speedMenu [data-speed="1.5"]').getAttribute("aria-checked"), "true");
   assert.equal(menu.classList.contains("hidden"), true);
   assert.equal(document.querySelector("#videoPlayer").playbackRate, 1.5);
+  dom.window.close();
+});
+
+test("only Light, Dark, and System themes are available and preferences persist", async () => {
+  const dom = bootRenderer();
+  const { document, localStorage } = dom.window;
+  const cards = [...document.querySelectorAll("#themeGrid [data-theme-choice]")];
+  assert.deepEqual(cards.map((card) => card.dataset.themeChoice), ["dark", "light", "system"]);
+  document.querySelector('[data-theme-choice="system"]').click();
+  assert.equal(document.querySelector('[data-theme-choice="system"]').getAttribute("aria-pressed"), "true");
+
+  const motion = document.querySelector("#motionSwitch");
+  assert.equal(motion.getAttribute("aria-checked"), "true");
+  motion.click();
+  assert.equal(motion.getAttribute("aria-checked"), "false");
+  assert.equal(document.documentElement.classList.contains("motion-off"), true);
+  const autoUpdate = document.querySelector("#autoUpdateSwitch");
+  autoUpdate.click();
+  assert.equal(autoUpdate.getAttribute("aria-checked"), "false");
+  await new Promise((resolve) => dom.window.setTimeout(resolve, 220));
+  const saved = JSON.parse(localStorage.getItem("lumen-state"));
+  assert.equal(saved.theme, "system");
+  assert.equal(saved.smoothAnimations, false);
+  assert.equal(saved.autoUpdate, false);
   dom.window.close();
 });
 
@@ -135,6 +179,10 @@ test("navigation, search, settings, repeat, and language controls respond", asyn
   document.querySelector('[data-page="library"]').click();
   assert.equal(document.querySelector("#pageHeading").textContent, "Library");
   assert.equal(document.querySelector("#libraryCount").textContent, "2 items");
+  assert.equal(document.querySelector("#libraryList").classList.contains("library-grid"), true);
+  document.querySelector("#libraryListView").click();
+  assert.equal(document.querySelector("#libraryList").classList.contains("library-grid"), false);
+  document.querySelector("#libraryGridView").click();
   const sort = document.querySelector("#sortSelect");
   sort.value = "name-desc";
   sort.dispatchEvent(new Event("change", { bubbles: true }));
@@ -163,8 +211,12 @@ test("navigation, search, settings, repeat, and language controls respond", asyn
   assert.equal(document.querySelectorAll(".toggle-row").length, 0, "playback toggles belong in the player controls");
   document.querySelector(".library-remove").click();
   assert.equal(document.querySelector("#queueCount").textContent, "1");
+  const savedState = JSON.parse(dom.window.localStorage.getItem("lumen-state"));
+  assert.deepEqual(savedState.library, ["/video/Night.mkv"], "removal is written immediately");
   await new Promise((resolve) => dom.window.setTimeout(resolve, 220));
-  assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("lumen-state")).library, ["/video/Night.mkv"]);
+  const settledState = JSON.parse(dom.window.localStorage.getItem("lumen-state"));
+  assert.deepEqual(settledState.library, ["/video/Night.mkv"]);
+  assert.equal(settledState.libraryView, "grid");
   document.querySelector("#repeatButton").click();
   assert.equal(document.querySelector("#repeatButton").classList.contains("selected"), true);
   assert.equal(document.querySelector("#repeatOneBadge").classList.contains("hidden"), true);

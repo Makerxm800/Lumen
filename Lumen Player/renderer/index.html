@@ -3,9 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0b0d14" />
+  <meta name="theme-color" content="#0b0d11" />
   <title>Lumen Player</title>
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./modern.css" />
+  <link rel="stylesheet" href="./library-modern.css" />
+  <link rel="stylesheet" href="./interaction-polish.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -126,9 +129,10 @@
       <section id="libraryPage" class="page library-page hidden">
         <section class="library-hero"><div><span class="eyebrow accent">YOUR COLLECTION</span><h2>Everything you love,<br/>all in one place.</h2><p>Browse, sort, and play your local media.</p></div><div class="library-hero-art"><span class="hero-orb orb-a"></span><span class="hero-orb orb-b"></span><span class="hero-glyph" data-icon="library"></span><span class="hero-count"><strong id="heroLibraryCount">0</strong><small>ITEMS</small></span></div></section>
         <div class="library-toolbar">
-          <label class="search-box"><span data-icon="search"></span><input id="librarySearch" type="search" placeholder="Search your library" autocomplete="off"/><kbd>⌘ K</kbd></label>
+          <label class="search-box"><span data-icon="search"></span><input id="librarySearch" type="search" placeholder="Search your library" autocomplete="off" aria-keyshortcuts="Control+K Meta+K"/><kbd id="librarySearchShortcut">Ctrl K</kbd></label>
           <label class="select-wrap"><span class="sr-only">Filter media type</span><select id="typeFilter" class="toolbar-select"><option value="all">All media</option><option value="audio">Audio</option><option value="video">Video</option></select></label>
           <label class="select-wrap"><span class="sr-only">Sort library</span><select id="sortSelect" class="toolbar-select"><option value="recent">Recently added</option><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="type">Media type</option></select></label>
+          <div class="library-view-switch" role="group" aria-label="Library layout"><button id="libraryGridView" class="view-button active" type="button" aria-label="Grid view" aria-pressed="true">▦</button><button id="libraryListView" class="view-button" type="button" aria-label="List view" aria-pressed="false">☰</button></div>
           <button id="libraryAddFiles" class="primary-small"><span data-icon="plus"></span>Add files</button>
           <button id="libraryAddFolder" class="secondary-button"><span data-icon="folder"></span>Add folder</button>
         </div>
@@ -143,11 +147,32 @@
     <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <header class="modal-header"><div><span class="eyebrow accent">LUMEN PREFERENCES</span><h2 id="settingsTitle">Settings</h2></div><button id="closeSettings" class="icon-button" aria-label="Close settings"><span data-icon="close"></span></button></header>
       <div class="settings-content">
-        <section class="settings-group"><h3>General</h3><div class="setting-row"><div class="setting-copy"><strong>Language</strong><span>Choose the interface language.</span></div><select id="languageSelect" class="setting-select"><option value="system">System default</option><option value="en">English</option><option value="fr">Français</option></select></div></section>
-        <section class="settings-group update-group"><div class="update-heading"><div><h3>Software updates</h3><p>Check for the latest Lumen version.</p></div><span class="version-chip" id="appVersion">v1.4.0</span></div>
+        <section class="settings-group appearance-group">
+          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="sparkles"></span><h3 id="appearanceGroupTitle">Appearance</h3></div>
+          <p class="settings-section-note">Choose a look that feels right. Your theme is saved automatically.</p>
+          <div class="theme-grid theme-grid-simple" id="themeGrid" role="group" aria-label="Color theme">
+            <button class="theme-card" type="button" data-theme-choice="dark" aria-pressed="false"><span class="theme-preview preview-dark"><i></i><i></i><i></i><b></b></span><span class="theme-card-copy"><strong data-theme-name="Dark">Dark</strong><small>Low-glare charcoal</small></span></button>
+            <button class="theme-card" type="button" data-theme-choice="light" aria-pressed="false"><span class="theme-preview preview-light"><i></i><i></i><i></i><b></b></span><span class="theme-card-copy"><strong data-theme-name="Light">Light</strong><small>Bright and clear</small></span></button>
+            <button class="theme-card" type="button" data-theme-choice="system" aria-pressed="false"><span class="theme-preview preview-system"><i></i><i></i><i></i><b></b></span><span class="theme-card-copy"><strong data-theme-name="System">System</strong><small>Follow device appearance</small></span></button>
+          </div>
+        </section>
+        <section class="settings-group motion-group">
+          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="wave"></span><h3 id="motionGroupTitle">Motion</h3></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="sparkles"></span><div class="setting-copy"><strong id="smoothAnimationsLabel">Smooth animations</strong><span id="motionDescription">Hover, click and slide effects. Turn off for a calmer, faster feel.</span></div><button id="motionSwitch" class="switch-control" type="button" role="switch" aria-checked="true" aria-label="Smooth animations"><span></span></button></div>
+        </section>
+        <section class="settings-group admin-group hidden" id="adminSetting">
+          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="settings"></span><h3 id="adminGroupTitle">Administrator</h3></div>
+          <div class="setting-row"><span class="setting-icon admin-icon">⌘</span><div class="setting-copy"><strong id="adminSettingLabel">Start as administrator</strong><span id="adminDescription">Windows only · restarts the app with elevated access.</span></div><button id="adminSwitch" class="switch-control" type="button" role="switch" aria-checked="false" aria-label="Start as administrator"><span></span></button></div>
+        </section>
+        <section class="settings-group general-group">
+          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="settings"></span><h3 id="generalGroupTitle">General</h3></div>
+          <div class="setting-row language-row"><div class="setting-copy"><strong>Language</strong><span>Choose the interface language.</span></div><select id="languageSelect" class="setting-select"><option value="system">System default</option><option value="en">English</option><option value="fr">Français</option></select></div>
+        </section>
+        <section class="settings-group update-group"><div class="update-heading"><div><h3>Software updates</h3><p>Automatic checks and background downloads.</p></div><span class="version-chip" id="appVersion">v1.5.0</span></div>
+          <div class="setting-row update-auto-row"><span class="setting-icon" data-icon="arrow"></span><div class="setting-copy"><strong>Automatic updates</strong><span>Download in the background and apply automatically when you quit.</span></div><button id="autoUpdateSwitch" class="switch-control" type="button" role="switch" aria-checked="true" aria-label="Automatic updates"><span></span></button></div>
           <div id="updateStatus" class="update-status">Checking for updates…</div>
-          <div class="update-actions"><button id="checkUpdatesButton" class="secondary-button">Check again</button><button id="downloadUpdateButton" class="primary-small hidden">Download update</button><button id="showUpdateButton" class="secondary-button hidden">Show download</button></div>
-          <p class="update-hint">Downloaded packages are installed manually; close Lumen, extract the ZIP, and replace the app files.</p>
+          <div class="update-actions"><button id="checkUpdatesButton" class="secondary-button">Check again</button><button id="downloadUpdateButton" class="primary-small hidden">Download update</button></div>
+          <p class="update-hint">Lumen downloads updates securely from its official release and installs them when you restart.</p>
         </section>
       </div>
       <footer class="modal-footer"><span>Space play · ←/→ seek · ↑/↓ volume · F fullscreen</span><button id="doneSettings" class="primary-small">Done</button></footer>

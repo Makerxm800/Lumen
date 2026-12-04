@@ -3,6 +3,9 @@ const { pathToFileURL } = require("node:url");
 
 contextBridge.exposeInMainWorld("lumen", Object.freeze({
   version: () => ipcRenderer.invoke("app:version"),
+  platform: () => ipcRenderer.invoke("app:platform"),
+  isAdmin: () => ipcRenderer.invoke("app:is-admin"),
+  restartAsAdmin: () => ipcRenderer.invoke("app:restart-admin"),
   loadState: () => ipcRenderer.invoke("app:state-load"),
   saveState: (state) => ipcRenderer.invoke("app:state-save", state),
   openFiles: () => ipcRenderer.invoke("files:open"),
@@ -19,6 +22,7 @@ contextBridge.exposeInMainWorld("lumen", Object.freeze({
   mpvStop: () => ipcRenderer.invoke("mpv:stop"),
   checkUpdate: () => ipcRenderer.invoke("update:check"),
   downloadUpdate: (release) => ipcRenderer.invoke("update:download", release),
+  applyUpdate: (downloaded) => ipcRenderer.invoke("update:apply", downloaded),
   onPlaybackError: (callback) => {
     const listener = (_event, message) => callback(String(message));
     ipcRenderer.on("playback-error", listener);
