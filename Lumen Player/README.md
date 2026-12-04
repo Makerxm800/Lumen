@@ -1,6 +1,6 @@
 # Lumen Player — Electron app
 
-Lumen is a modern, dark desktop media player built with Electron. It keeps the native Windows title bar while giving the library and player a cleaner, more spacious layout. The UI adapts to window size, uses restrained motion, and honors reduced-motion preferences.
+Lumen is a modern desktop media player built with Electron, with Light, Dark, and System appearance options. Its refreshed Library, responsive player controls, and restrained motion adapt to window size and honor reduced-motion preferences.
 
 ## Development
 

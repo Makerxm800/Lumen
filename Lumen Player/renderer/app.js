@@ -1,5 +1,6 @@
 const API = window.lumen || null;
 const IS_ELECTRON = Boolean(API);
+const IS_MAC_PLATFORM = /Mac|iPhone|iPad/i.test(window.navigator.platform || "");
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const DEFAULTS = { language: "system", library: [], librarySort: "recent", libraryView: "grid", volume: 80, speed: 1, repeat: 0, shuffle: false, ambient: true, volumeBoost: false, stableVolume: false, annotations: true, theme: "dark", smoothAnimations: true, autoUpdate: true };
@@ -114,6 +115,7 @@ function localize() {
   $("#trackPath").textContent = currentItem ? (currentItem.realPath || currentItem.file?.name || "") : tr("Your music and videos, together");
   $("#emptyState p").textContent = tr("Choose something from your library to begin");
   $("#librarySearch").placeholder = tr("Search your library");
+  $("#librarySearchShortcut").textContent = IS_MAC_PLATFORM ? "⌘ K" : "Ctrl K";
   $("#settingsTitle").textContent = tr("Settings");
   $("#appearanceGroupTitle").textContent = tr("Appearance");
   $("#motionGroupTitle").textContent = tr("Motion");
@@ -1178,13 +1180,19 @@ function wireEvents() {
     if (mediaFiles.length && mode === "idle") playPath(mediaFiles[0]);
   });
   window.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && $("#settingsOverlay").classList.contains("hidden")) {
+      event.preventDefault();
+      setPage("library");
+      $("#librarySearch").focus();
+      $("#librarySearch").select();
+      return;
+    }
     if (event.key === "Escape" && !$("#speedMenu").classList.contains("hidden")) { closeSpeedMenu(); $("#speedButton").focus(); return; }
     if (event.target.matches("input,textarea,select") || !$("#settingsOverlay").classList.contains("hidden")) {
       if (event.key === "Escape") closeSettings();
       return;
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") { event.preventDefault(); setPage("library"); chooseFiles(); }
-    else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setPage("library"); $("#librarySearch").focus(); }
     else if (event.code === "Space") { event.preventDefault(); togglePlay(); }
     else if (event.key === "ArrowRight") { event.preventDefault(); seekTo(Number(seekSlider.value) / 10 + 10); }
     else if (event.key === "ArrowLeft") { event.preventDefault(); seekTo(Math.max(0, Number(seekSlider.value) / 10 - 10)); }

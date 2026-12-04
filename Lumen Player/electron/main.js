@@ -394,15 +394,15 @@ async function applyUpdate(downloaded) {
   if (downloaded.assetName !== expected || path.dirname(archivePath) !== updatesDirectory || path.basename(archivePath) !== expected || !fs.existsSync(archivePath)) {
     throw new Error("The update package is not a verified package for this installation.");
   }
-  updateApplyStarted = true;
-  stagedUpdate = null;
-
   if (process.platform === "win32") {
     await fsp.access(path.dirname(process.execPath), fs.constants.W_OK);
     const helperPath = path.join(updatesDirectory, "apply-update.ps1");
     const helper = `param([int]$ProcessId,[string]$ArchivePath,[string]$InstallDir)\n$ErrorActionPreference = 'Stop'\n$stage = Join-Path $env:TEMP ('lumen-update-' + [guid]::NewGuid().ToString('N'))\ntry {\n  Wait-Process -Id $ProcessId -ErrorAction SilentlyContinue\n  Expand-Archive -LiteralPath $ArchivePath -DestinationPath $stage -Force\n  $exe = Get-ChildItem -LiteralPath $stage -Filter 'Lumen.exe' -File -Recurse | Select-Object -First 1\n  if (-not $exe) { throw 'The update archive does not contain Lumen.exe' }\n  Get-ChildItem -LiteralPath $exe.Directory.FullName -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $InstallDir -Recurse -Force }\n  Start-Process -FilePath (Join-Path $InstallDir 'Lumen.exe')\n} finally { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }\n`;
     await fsp.writeFile(helperPath, helper, "utf8");
     const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helperPath, "-ProcessId", String(process.pid), "-ArchivePath", archivePath, "-InstallDir", path.dirname(process.execPath)], { detached: true, windowsHide: true, stdio: "ignore" });
+    child.once("error", (error) => { updateApplyStarted = false; stagedUpdate = downloaded; console.error("Could not start the update helper:", error); });
+    updateApplyStarted = true;
+    stagedUpdate = null;
     child.unref();
     app.quit();
     return true;
@@ -417,6 +417,9 @@ async function applyUpdate(downloaded) {
     const helper = `#!/bin/sh\nset -eu\npid="$1"; archive="$2"; target="$3"\nwhile kill -0 "$pid" 2>/dev/null; do sleep 1; done\nparent="$(dirname "$target")"\nstage="$(mktemp -d "$parent/.lumen-update.XXXXXX")"\nbackup="$target.lumen-old"\ncleanup() { rm -rf "$stage"; }\ntrap cleanup EXIT\nditto -x -k "$archive" "$stage"\nfresh="$(find "$stage" -type d -name '*.app' -print -quit)"\n[ -n "$fresh" ] || { echo 'No application bundle in update archive' >&2; exit 1; }\nrm -rf "$backup"\nmv "$target" "$backup"\nif ditto "$fresh" "$target"; then rm -rf "$backup"; open "$target"; else rm -rf "$target"; mv "$backup" "$target"; exit 1; fi\n`;
     await fsp.writeFile(helperPath, helper, { encoding: "utf8", mode: 0o700 });
     const child = spawn("/bin/sh", [helperPath, String(process.pid), archivePath, bundlePath], { detached: true, stdio: "ignore" });
+    child.once("error", (error) => { updateApplyStarted = false; stagedUpdate = downloaded; console.error("Could not start the update helper:", error); });
+    updateApplyStarted = true;
+    stagedUpdate = null;
     child.unref();
     app.quit();
     return true;

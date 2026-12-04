@@ -48,6 +48,26 @@ test("renderer boots with matching elements, no broken selectors, and an idle pl
   dom.window.close();
 });
 
+test("Ctrl+K and Command+K focus and select Library search", () => {
+  const dom = bootRenderer();
+  const { document, KeyboardEvent } = dom.window;
+  const search = document.querySelector("#librarySearch");
+  const ctrlShortcut = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true });
+  document.body.dispatchEvent(ctrlShortcut);
+  assert.equal(ctrlShortcut.defaultPrevented, true);
+  assert.equal(document.querySelector("#pageHeading").textContent, "Library");
+  assert.equal(document.activeElement, search);
+
+  search.value = "artist title";
+  const commandShortcut = new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true, cancelable: true });
+  search.dispatchEvent(commandShortcut);
+  assert.equal(commandShortcut.defaultPrevented, true);
+  assert.equal(search.selectionStart, 0);
+  assert.equal(search.selectionEnd, search.value.length);
+  assert.equal(document.querySelector("#librarySearchShortcut").textContent, "Ctrl K");
+  dom.window.close();
+});
+
 test("media selection and play/pause controls update the player state", async () => {
   const dom = bootRenderer();
   const { window } = dom;

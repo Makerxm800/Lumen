@@ -1,0 +1,20 @@
+/* Consistent motion and feedback across the player controls. */
+button, .library-row, .search-box, .toolbar-select, .setting-select { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent, var(--purple)); outline-offset: 3px; }
+button:not(:disabled) { transition: transform .16s cubic-bezier(.2,.75,.25,1), background-color .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease; }
+button:not(:disabled):active { transform: scale(.96); }
+.play-button { transition: transform .2s cubic-bezier(.2,.8,.25,1), box-shadow .2s ease, filter .2s ease; }
+.play-button:hover { transform: translateY(-2px) scale(1.035); filter: saturate(1.12); box-shadow: 0 12px 30px color-mix(in srgb, var(--accent) 34%, transparent); }
+.icon-button.control:hover, .stage-tool:hover, .compact-button:hover { transform: translateY(-1px); }
+.nav-item.active { box-shadow: inset 3px 0 color-mix(in srgb, var(--accent) 75%, transparent); }
+.search-box:focus-within { transform: translateY(-1px); }
+.library-grid .library-row { animation: library-card-in .28s cubic-bezier(.2,.75,.25,1) both; }
+.library-grid .library-row:nth-child(2n) { animation-delay: 20ms; }
+.library-grid .library-row:nth-child(3n) { animation-delay: 40ms; }
+.library-grid .library-row.is-playing .library-play { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent); }
+#librarySearchShortcut { pointer-events: none; user-select: none; }
+@keyframes library-card-in { from { opacity: 0; transform: translateY(7px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+html.motion-off .library-grid .library-row { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

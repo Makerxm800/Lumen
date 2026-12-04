@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./modern.css" />
   <link rel="stylesheet" href="./library-modern.css" />
+  <link rel="stylesheet" href="./interaction-polish.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -128,7 +129,7 @@
       <section id="libraryPage" class="page library-page hidden">
         <section class="library-hero"><div><span class="eyebrow accent">YOUR COLLECTION</span><h2>Everything you love,<br/>all in one place.</h2><p>Browse, sort, and play your local media.</p></div><div class="library-hero-art"><span class="hero-orb orb-a"></span><span class="hero-orb orb-b"></span><span class="hero-glyph" data-icon="library"></span><span class="hero-count"><strong id="heroLibraryCount">0</strong><small>ITEMS</small></span></div></section>
         <div class="library-toolbar">
-          <label class="search-box"><span data-icon="search"></span><input id="librarySearch" type="search" placeholder="Search your library" autocomplete="off"/><kbd>⌘ K</kbd></label>
+          <label class="search-box"><span data-icon="search"></span><input id="librarySearch" type="search" placeholder="Search your library" autocomplete="off" aria-keyshortcuts="Control+K Meta+K"/><kbd id="librarySearchShortcut">Ctrl K</kbd></label>
           <label class="select-wrap"><span class="sr-only">Filter media type</span><select id="typeFilter" class="toolbar-select"><option value="all">All media</option><option value="audio">Audio</option><option value="video">Video</option></select></label>
           <label class="select-wrap"><span class="sr-only">Sort library</span><select id="sortSelect" class="toolbar-select"><option value="recent">Recently added</option><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="type">Media type</option></select></label>
           <div class="library-view-switch" role="group" aria-label="Library layout"><button id="libraryGridView" class="view-button active" type="button" aria-label="Grid view" aria-pressed="true">▦</button><button id="libraryListView" class="view-button" type="button" aria-label="List view" aria-pressed="false">☰</button></div>
@@ -167,7 +168,7 @@
           <div class="settings-section-heading"><span class="settings-section-icon" data-icon="settings"></span><h3 id="generalGroupTitle">General</h3></div>
           <div class="setting-row language-row"><div class="setting-copy"><strong>Language</strong><span>Choose the interface language.</span></div><select id="languageSelect" class="setting-select"><option value="system">System default</option><option value="en">English</option><option value="fr">Français</option></select></div>
         </section>
-        <section class="settings-group update-group"><div class="update-heading"><div><h3>Software updates</h3><p>Automatic checks and background downloads.</p></div><span class="version-chip" id="appVersion">v1.4.0</span></div>
+        <section class="settings-group update-group"><div class="update-heading"><div><h3>Software updates</h3><p>Automatic checks and background downloads.</p></div><span class="version-chip" id="appVersion">v1.5.0</span></div>
           <div class="setting-row update-auto-row"><span class="setting-icon" data-icon="arrow"></span><div class="setting-copy"><strong>Automatic updates</strong><span>Download in the background and apply automatically when you quit.</span></div><button id="autoUpdateSwitch" class="switch-control" type="button" role="switch" aria-checked="true" aria-label="Automatic updates"><span></span></button></div>
           <div id="updateStatus" class="update-status">Checking for updates…</div>
           <div class="update-actions"><button id="checkUpdatesButton" class="secondary-button">Check again</button><button id="downloadUpdateButton" class="primary-small hidden">Download update</button></div>

@@ -4,7 +4,7 @@ A desktop media player for your local music and videos, built with Electron. Lum
 
 ## Download
 
-The latest release is **[Lumen v1.4.0](https://github.com/Makerxm800/Lumen/releases/tag/v1.4.0)**. It includes Windows x64 and macOS builds (Intel and Apple silicon).
+The latest release is **[Lumen v1.5.0](https://github.com/Makerxm800/Lumen/releases/tag/v1.5.0)**. It includes Windows x64 and macOS builds (Intel and Apple silicon).
 
 ## Highlights
 
