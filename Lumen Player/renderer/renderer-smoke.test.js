@@ -41,6 +41,7 @@ test("renderer boots with matching elements, no broken selectors, and an idle pl
   const { document } = dom.window;
   assert.equal(document.querySelector("#pageHeading").textContent, "Now Playing");
   assert.equal(document.querySelector("#trackTitle").textContent, "Nothing playing");
+  assert.equal(document.querySelector("#appVersion").textContent, "v1.6.0");
   assert.equal(document.querySelector("#queueCount").textContent, "0");
   assert.equal(document.querySelector("#libraryEmpty").classList.contains("hidden"), false);
   assert.equal(document.querySelector("#addMediaButton"), null, "file import belongs on the Library page");
@@ -78,9 +79,35 @@ test("media selection and play/pause controls update the player state", async ()
   await new Promise((resolve) => window.setTimeout(resolve, 0));
 
   assert.equal(window.document.querySelector("#trackTitle").textContent, "tone");
+  assert.equal(window.document.querySelector("#copyPathButton").disabled, false);
+  let copiedPath = "";
+  Object.defineProperty(window.navigator, "clipboard", { configurable: true, value: { writeText: async (value) => { copiedPath = value; } } });
+  window.document.querySelector("#copyPathButton").click();
+  await new Promise((resolve) => window.setTimeout(resolve, 0));
+  assert.equal(copiedPath, "tone.mp3");
+  assert.equal(window.document.querySelector("#toast").textContent, "File path copied");
   assert.equal(window.document.querySelector("#playButton").dataset.paused, "false");
   window.document.querySelector("#playButton").click();
   assert.equal(window.document.querySelector("#playButton").dataset.paused, "true");
+  dom.window.close();
+});
+
+test("volume responds to hovering wheel input and media icon follows selected type", async () => {
+  const dom = bootRenderer();
+  const { window } = dom;
+  const input = window.document.querySelector("#browserFileInput");
+  const videoFile = new window.File(["video"], "clip.mp4", { type: "video/mp4" });
+  Object.defineProperty(input, "files", { configurable: true, value: [videoFile] });
+  input.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await new Promise((resolve) => window.setTimeout(resolve, 0));
+  assert.equal(window.document.querySelector(".track-art").dataset.icon, "video");
+
+  const volume = window.document.querySelector("#volumeControl");
+  const wheel = new window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 });
+  volume.dispatchEvent(wheel);
+  assert.equal(wheel.defaultPrevented, true);
+  assert.equal(window.document.querySelector("#volumeLabel").textContent, "84%");
+  assert.equal(window.document.querySelector("#volumeSlider").value, "84");
   dom.window.close();
 });
 

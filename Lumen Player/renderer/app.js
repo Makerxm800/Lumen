@@ -30,7 +30,8 @@ const ICONS = {
   captions: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 10H8a2 2 0 0 0 0 4h2M16 10h-2a2 2 0 0 0 0 4h2"/></svg>',
   arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg>',
-  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>'
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>'
 };
 const FR = {
   "Now Playing": "En lecture", Player: "Lecteur", Library: "Bibliothèque", Settings: "Paramètres", "PLAY QUEUE": "FILE DE LECTURE",
@@ -251,6 +252,9 @@ function configureSeekPreview(source) {
     seekPreviewStep = duration > 900 ? 4 : duration > 300 ? 2 : 1;
     if (!seekPreview.classList.contains("hidden")) requestSeekPreview(seekPreviewPosition);
   };
+  seekPreviewVideo.preload = "metadata";
+  seekPreviewVideo.muted = true;
+  seekPreviewVideo.playsInline = true;
   seekPreviewVideo.src = source;
   seekPreviewVideo.load();
 }
@@ -609,7 +613,12 @@ async function playPath(filePath) {
   currentUrl = "";
   currentItem = item; currentPath = item.path; queueIndex = index;
   $("#trackTitle").textContent = item.name;
-  $("#trackPath").textContent = item.realPath || item.file?.webkitRelativePath || item.file?.name || "Local media";
+  const visiblePath = item.realPath || item.file?.webkitRelativePath || item.file?.name || "Local media";
+  $("#trackPath").textContent = visiblePath;
+  $("#trackPath").title = visiblePath;
+  $("#copyPathButton").disabled = !visiblePath || visiblePath === "Local media";
+  const mediaIcon = item.kind === "audio" ? "music" : "video";
+  for (const node of [$(".track-art"), $(".sidebar-art")]) { node.dataset.icon = mediaIcon; node.innerHTML = ICONS[mediaIcon]; }
   $("#sidebarTrack").textContent = item.name;
   $("#sidebarTrackType").textContent = `${item.kind === "audio" ? "AUDIO" : "VIDEO"} · ${item.extension}`;
   $("#mediaTypeBadge").textContent = item.extension;
@@ -707,6 +716,10 @@ function stopPlayback() {
   $("#trackTitle").textContent = tr("Nothing playing");
   $("#trackPath").textContent = tr("Your music and videos, together");
   $("#sidebarTrack").textContent = tr("Nothing playing"); $("#sidebarTrackType").textContent = tr("Your library");
+  $(".track-art").dataset.icon = "music"; $(".track-art").innerHTML = ICONS.music;
+  $(".sidebar-art").dataset.icon = "music"; $(".sidebar-art").innerHTML = ICONS.music;
+  $("#trackPath").title = tr("Your music and videos, together");
+  $("#copyPathButton").disabled = true;
   $("#mediaTypeBadge").textContent = "READY";
   $("#emptyState").classList.remove("hidden"); $("#externalPlayback").classList.add("hidden");
   $("#mediaStage").classList.remove("has-video"); $("#visualizer").classList.remove("hidden");
@@ -1040,6 +1053,26 @@ function wireEvents() {
   $("#shuffleButton").onclick = toggleShuffle;
   $("#repeatButton").onclick = cycleRepeat;
   $("#muteButton").onclick = toggleMute;
+  $("#copyPathButton").onclick = async () => {
+    const path = currentItem?.realPath || currentItem?.file?.webkitRelativePath || currentItem?.file?.name;
+    if (!path) return;
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(path);
+      else {
+        const temporary = document.createElement("textarea");
+        temporary.value = path; temporary.setAttribute("readonly", "");
+        temporary.style.position = "fixed"; temporary.style.opacity = "0";
+        document.body.append(temporary); temporary.select();
+        const copied = document.execCommand("copy"); temporary.remove();
+        if (!copied) throw new Error("Clipboard access is unavailable.");
+      }
+      notify("File path copied");
+    } catch { notify("Could not copy the file path", true); }
+  };
+  for (const element of [audio, video]) {
+    element.addEventListener("play", () => { if (element === (mode === "audio" ? audio : video)) setPausedState(false); });
+    element.addEventListener("pause", () => { if (element === (mode === "audio" ? audio : video) && mode !== "idle") setPausedState(true); });
+  }
   $("#ambientButton").onclick = () => togglePlaybackOption("ambient");
   $("#boostButton").onclick = () => togglePlaybackOption("volumeBoost");
   $("#stableButton").onclick = () => togglePlaybackOption("stableVolume");
@@ -1057,11 +1090,16 @@ function wireEvents() {
   $("#fullscreenButton").onclick = async () => {
     try {
       if (mode === "mpv" && API) await API.mpvCommand("fullscreen");
+      else if (document.fullscreenElement) await document.exitFullscreen();
       else if (video.classList.contains("active") && video.requestFullscreen) await video.requestFullscreen();
-      else if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
-      else await document.exitFullscreen();
-    } catch { await document.documentElement.requestFullscreen?.().catch(() => {}); }
+      else await $("#mediaStage").requestFullscreen();
+    } catch (error) { notify(`Fullscreen unavailable: ${error.message || "this window does not support fullscreen"}`, true); }
   };
+  document.addEventListener("fullscreenchange", () => {
+    const active = Boolean(document.fullscreenElement);
+    $("#fullscreenButton").setAttribute("aria-label", active ? "Exit fullscreen" : "Fullscreen");
+    $("#fullscreenButton").title = active ? "Exit fullscreen" : "Fullscreen";
+  });
   $("#focusExternalButton").onclick = () => { if (API && mode === "mpv") API.mpvCommand("fullscreen").catch(() => {}); };
   seekPreviewVideo.addEventListener("seeked", captureSeekPreviewFrame);
   seekSlider.addEventListener("pointerenter", (event) => showSeekPreviewAt(event.clientX));
@@ -1122,6 +1160,14 @@ function wireEvents() {
     if (!event.target.closest("#speedControl")) closeSpeedMenu();
   });
   document.addEventListener("wheel", (event) => {
+    if (event.target.closest("#volumeControl")) {
+      event.preventDefault();
+      const delta = event.deltaY || event.deltaX;
+      if (!delta) return;
+      const steps = event.deltaMode === 1 ? Math.max(1, Math.round(Math.abs(delta))) : Math.max(1, Math.round(Math.abs(delta) / 100));
+      setVolume(state.volume + (delta < 0 ? 4 : -4) * steps);
+      return;
+    }
     if (event.ctrlKey && mode === "video" && video.contains(event.target)) {
       event.preventDefault(); setZoom(zoomScale + (event.deltaY < 0 ? .12 : -.12)); return;
     }
