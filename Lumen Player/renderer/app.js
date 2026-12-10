@@ -68,6 +68,7 @@ let audioContext = null;
 let analyser = null;
 let mediaGraph = new WeakMap();
 let mpvTimer = null;
+let mpvEofHandled = false;
 let updateRelease = null;
 let updateDownloaded = null;
 let toastTimer = null;
@@ -386,7 +387,10 @@ function startMpvPoll() {
       if (!s.running) return;
       updateProgress(s.position, s.duration);
       if ($("#playButton").dataset.paused !== String(s.paused)) setPausedState(s.paused);
-      if (s.eof) endedPlayback();
+      if (s.eof && !mpvEofHandled) {
+        mpvEofHandled = true;
+        endedPlayback();
+      } else if (!s.eof) mpvEofHandled = false;
     } catch {}
   }, 360);
 }
@@ -412,12 +416,19 @@ function updateProgress(position, duration) {
 }
 function setVolume(value, save = true) {
   const max = state.volumeBoost ? 130 : 100;
-  state.volume = Math.max(0, Math.min(max, Number(value) || 0));
+  const nextVolume = Math.max(0, Math.min(max, Number(value) || 0));
+  if (nextVolume > 0) state.lastVolume = nextVolume;
+  else if (state.volume > 0) state.lastVolume = state.volume;
+  state.volume = nextVolume;
   volumeSlider.max = String(max);
   volumeSlider.value = String(state.volume);
   volumeSlider.style.setProperty("--range", `${state.volume / max * 100}%`);
   $("#volumeLabel").textContent = `${Math.round(state.volume)}%`;
-  setIcon($("#muteButton"), state.volume <= 0 ? "mute" : "volume");
+  const muteButton = $("#muteButton");
+  const muted = state.volume <= 0;
+  setIcon(muteButton, muted ? "mute" : "volume");
+  muteButton.setAttribute("aria-label", muted ? "Unmute" : "Mute");
+  muteButton.title = muted ? "Unmute" : "Mute";
   if (mode === "mpv" && API) API.mpvCommand("volume", state.volume).catch(() => {});
   else { applyAudioSettings(mode === "audio" ? audio : video); }
   if (save) persist();
@@ -637,6 +648,7 @@ async function playPath(filePath) {
   if (!htmlSupported && API && item.realPath) {
     try {
       mode = "mpv";
+      mpvEofHandled = false;
       video.classList.remove("active"); videoSplit.classList.remove("active"); video.pause(); video.removeAttribute("src");
       $("#stageTools").classList.add("hidden");
       $("#mediaStage").classList.add("has-video");
@@ -690,6 +702,7 @@ async function playPath(filePath) {
 async function playPathExternalFallback(item) {
   try {
     mode = "mpv";
+    mpvEofHandled = false;
     clearComparison(); resetZoom();
     videoSplit.classList.remove("active");
     $("#stageTools").classList.add("hidden");
@@ -704,6 +717,7 @@ async function playPathExternalFallback(item) {
 }
 function stopPlayback() {
   stopMpvPoll(); hideSeekPreview(); isSeeking = false;
+  mpvEofHandled = false;
   seekPreviewGeneration++; seekPreviewUrl = ""; seekPreviewCache.clear(); seekPreviewBusy = false;
   seekPreviewVideo.removeAttribute("src"); seekPreviewVideo.load();
   clearComparison(); resetZoom();
@@ -787,6 +801,7 @@ function setSpeed(value) {
 function cycleRepeat() {
   state.repeat = (state.repeat + 1) % 3;
   $("#repeatButton").classList.toggle("selected", state.repeat > 0);
+  $("#repeatButton").setAttribute("aria-pressed", String(state.repeat > 0));
   $("#repeatOneBadge").classList.toggle("hidden", state.repeat !== 2);
   $("#repeatButton").title = ["Repeat off", "Repeat queue", "Repeat one"][state.repeat];
   persist(); notify(["Repeat off", "Repeat queue", "Repeat one"][state.repeat]);
@@ -794,6 +809,7 @@ function cycleRepeat() {
 function toggleShuffle() {
   state.shuffle = !state.shuffle;
   $("#shuffleButton").classList.toggle("selected", state.shuffle);
+  $("#shuffleButton").setAttribute("aria-pressed", String(state.shuffle));
   persist(); notify(state.shuffle ? "Shuffle on" : "Shuffle off");
 }
 function toggleMute() {
@@ -875,7 +891,9 @@ function syncSettings() {
   $("#sortSelect").value = state.librarySort || "recent";
   syncSpeedControl();
   $("#shuffleButton").classList.toggle("selected", state.shuffle);
+  $("#shuffleButton").setAttribute("aria-pressed", String(state.shuffle));
   $("#repeatButton").classList.toggle("selected", state.repeat > 0);
+  $("#repeatButton").setAttribute("aria-pressed", String(state.repeat > 0));
   $("#repeatOneBadge").classList.toggle("hidden", state.repeat !== 2);
   $("#repeatButton").title = ["Repeat off", "Repeat queue", "Repeat one"][state.repeat];
   syncPlaybackOptions();
@@ -1294,3 +1312,4 @@ async function initialize() {
 }
 
 initialize();
+

@@ -287,6 +287,9 @@ function registerIpc() {
     await mpvRequest(["set_property", "volume-max", config?.volumeBoost ? 130 : 100]);
     await mpvRequest(["set_property", "speed", Number(config?.speed) || 1]);
     await mpvRequest(["set_property", "sid", config?.annotations === false ? "no" : "auto"]);
+    // mpv keeps filters while its idle process is reused for the next file.
+    // Reset our named filter first so a previous track cannot leak settings.
+    await mpvRequest(["af", "remove", "@lumen"]).catch(() => {});
     if (config?.stableVolume) await mpvRequest(["af", "add", "@lumen:acompressor=threshold=0.12:ratio=3"]).catch(() => {});
     await mpvRequest(["loadfile", file, "replace"]);
     mpvTracksCache = [];
@@ -451,3 +454,4 @@ app.on("before-quit", (event) => {
 });
 
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+

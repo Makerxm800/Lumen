@@ -14,7 +14,7 @@ npm start
 
 Windows requires a portable mpv runtime in `runtime/`. Prepare it with `./prepare_runtime.ps1` in PowerShell (the script downloads the baseline x64 mpv build and keeps its associated runtime notices). macOS playback requires mpv installed, for example with `brew install mpv`; Lumen searches common Homebrew/MacPorts paths and then `PATH`.
 
-Package the current platform with `npm run dist`. GitHub Actions tests the shared app logic and creates Windows x64 ZIP, macOS Apple Silicon and Intel ZIP, and DMG builds. The workflow can publish these assets as a GitHub Release after all builds pass.
+Package the current platform with `npm run dist`. GitHub Actions tests the shared app logic and creates a Windows x64 installer (`.exe`) and portable ZIP, plus macOS Apple Silicon and Intel ZIP and DMG builds. The workflow publishes these Windows and macOS assets as a GitHub Release after all builds pass.
 
 ## Features
 
@@ -38,3 +38,4 @@ The built-in Chromium decoder is used for supported media. Other codecs and cont
 - `prepare_runtime.ps1` — Windows mpv runtime preparation.
 - `runtime/` — generated, ignored Windows media runtime.
 - `rust/`, `lumen.py` — previous implementations retained as reference.
+
