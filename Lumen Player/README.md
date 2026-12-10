@@ -1,41 +1,98 @@
-# Lumen Player — Electron app
+# Lumen Player
 
-Lumen is a modern desktop media player built with Electron, with Light, Dark, and System appearance options. Its refreshed Library, responsive player controls, and restrained motion adapt to window size and honor reduced-motion preferences.
+Lumen is an Electron desktop media player for local audio and video. It brings a persistent library, playback controls, and a play queue into one interface. The current public release is **v1.7.0**.
 
-## Development
+## Install
 
-Install Node.js 22 or later. On Windows, also install 7-Zip to prepare the portable mpv runtime.
+Download a build from the [Lumen v1.7.0 release page](https://github.com/Makerxm800/Lumen/releases/tag/v1.7.0).
 
-```sh
-npm ci
-npm test
-npm start
-```
+### Windows
 
-Windows requires a portable mpv runtime in `runtime/`. Prepare it with `./prepare_runtime.ps1` in PowerShell (the script downloads the baseline x64 mpv build and keeps its associated runtime notices). macOS playback requires mpv installed, for example with `brew install mpv`; Lumen searches common Homebrew/MacPorts paths and then `PATH`.
+- `Lumen-Windows-x64.exe` is the Windows x64 installer.
+- `Lumen-Windows-x64.zip` is the portable Windows x64 build.
 
-Package the current platform with `npm run dist`. GitHub Actions tests the shared app logic and creates a Windows x64 installer (`.exe`) and portable ZIP, plus macOS Apple Silicon and Intel ZIP and DMG builds. The workflow publishes these Windows and macOS assets as a GitHub Release after all builds pass.
+The Windows packages include the mpv runtime used for additional media formats.
+
+### macOS
+
+- Use `Lumen-macOS-arm64.dmg` or `.zip` on Apple silicon Macs.
+- Use `Lumen-macOS-x64.dmg` or `.zip` on Intel Macs.
+
+The DMG is the standard install package. For formats Chromium cannot play, install mpv separately; for example, with [Homebrew](https://brew.sh/) run `brew install mpv`. Some mpv-backed video plays in a separate window on macOS.
+
+## Use the player
+
+1. Open **Library** and choose **Add media** to select files, or **Add folder** to scan a folder and its subfolders.
+2. Search, filter the library by audio or video, and select a sort order. Switch between grid and list layouts.
+3. Select a library item to play it. Use the queue and playback controls to choose what plays next, seek, adjust speed or volume, and toggle shuffle or repeat.
+4. For video, use available audio and subtitle track controls, frame preview while scrubbing supported inline video, zoom and pan, or compare with another browser-playable video.
+5. Open **Settings** to change appearance, language, motion, playback options, or update preferences.
 
 ## Features
 
-- Add files and recursively scan folders from the Library; the library, queue, sorting choice, and playback preferences persist between launches. Library entries can be removed at any time.
-- Filter by audio/video and sort by recently added, name, or media type.
-- Play, pause, previous/next, seek, volume and mute, playback speed, shuffle, repeat, audio/subtitle tracks, and fullscreen controls are grouped with the player. Video seeking shows a lightweight frame preview without subtitle overlays.
-- Pinch or use zoom controls to inspect supported inline video; pan while zoomed, and compare two browser-playable videos in split view.
-- Ambient visuals, volume boost, and volume leveling are player-side controls; subtitle tracks remain available through the CC control.
-- Three saved appearance choices (Light, Dark, and System), a smooth-motion preference that honors the operating system’s reduced-motion setting, and Windows administrator restart support.
-- English and French interface options, live library search, and responsive sizing.
-- Background GitHub release checks and optional automatic downloads for Windows/macOS. After downloading, updates are applied automatically when you quit; you can also choose Restart and install. No manual extraction is needed.
-- Keyboard shortcuts: Space play/pause, Left/Right seek, Up/Down volume, F fullscreen, M mute, N/P next/previous, Ctrl/Command+O open files, and Ctrl/Command+K search.
+- **Library:** local media files and recursive folder scanning; saved collection and sort choice; search; audio/video filtering; grid and list views; remove library entries.
+- **Playback:** play/pause, previous/next, seeking, volume and mute, playback speed, shuffle, repeat, available audio and subtitle tracks, and fullscreen.
+- **Video tools:** seek-frame preview for supported inline video, zoom and pan, and split comparison with another browser-playable video.
+- **Sound and visuals:** ambient visuals, volume boost up to 130%, and stable volume. These options are saved with the other playback preferences.
+- **Settings:** Light, Dark, or System appearance; English or French interface; smooth animation control that respects the operating system’s reduced-motion preference; automatic update preference. Windows also offers an administrator restart option.
+- **Updates:** check the official GitHub Releases for a newer version, download the platform-specific package in the background, then install it when quitting or using **Restart and install**. Automatic in-app installation is supported on Windows and macOS.
 
-The built-in Chromium decoder is used for supported media. Other codecs and containers use mpv. On macOS, mpv opens its own playback window; fullscreen and playback controls remain available in Lumen. DRM-protected, damaged, and unusual media are not guaranteed to work.
+## Keyboard shortcuts
+
+Shortcuts work when focus is not inside a text field or selector, and the Settings overlay is closed.
+
+| Shortcut | Action |
+| --- | --- |
+| Space | Play or pause |
+| Left / Right | Seek back or forward 10 seconds |
+| Up / Down | Raise or lower volume |
+| M | Mute or unmute |
+| F | Toggle fullscreen |
+| N / P | Play the next / previous item |
+| Ctrl+O (Windows) / ⌘O (Mac) | Open media files |
+| Ctrl+K (Windows) / ⌘K (Mac) | Open the library search |
+
+## Supported media and limitations
+
+Lumen uses the built-in Chromium media player for formats the installed Chromium build can decode. Other formats use mpv. Codec availability varies with the operating system and the media file. DRM-protected, damaged, or unusual files are not guaranteed to work. On macOS, mpv-backed video may use its own playback window while playback controls stay in Lumen.
+
+## Develop
+
+### Requirements
+
+- Node.js 22 or later.
+- Windows: PowerShell and 7-Zip to prepare the bundled mpv runtime.
+- macOS: Xcode Command Line Tools for packaging; mpv is needed to play formats not supported by Chromium.
+
+### Run locally
+
+```sh
+npm ci
+npm start
+```
+
+On Windows, prepare the mpv runtime before starting or packaging:
+
+```powershell
+./prepare_runtime.ps1
+```
+
+The script downloads the baseline Windows x64 mpv runtime and its notices into the generated `runtime/` directory. On macOS, install mpv if you want its additional playback formats; Lumen searches common Homebrew and MacPorts locations and then `PATH`.
+
+To package for the current platform, run:
+
+```sh
+npm run dist
+```
+
+The project’s GitHub Actions workflow runs the app tests and builds the Windows x64 installer and ZIP plus Intel and Apple silicon macOS DMG and ZIP packages.
 
 ## Project layout
 
-- `electron/` — secure main/preload process, IPC and platform/update helpers.
-- `renderer/` — player UI and playback controls.
-- `package.json` / `package-lock.json` — Electron and packaging configuration.
-- `prepare_runtime.ps1` — Windows mpv runtime preparation.
-- `runtime/` — generated, ignored Windows media runtime.
-- `rust/`, `lumen.py` — previous implementations retained as reference.
+- `electron/` — main and preload processes, IPC, persisted settings, file scanning, mpv integration, and update handling.
+- `renderer/` — player, library, settings UI, styling, and renderer-side playback logic.
+- `resources/` — packaged resources used by the Electron application.
+- `prepare_runtime.ps1` — prepares the Windows mpv runtime used for local development and packaging.
+- `package.json` and `package-lock.json` — scripts, app metadata, dependencies, and electron-builder targets.
+- `rust/`, `main.py`, `lumen.py` — earlier implementations retained in the repository.
 
