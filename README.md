@@ -1,23 +1,35 @@
 # Lumen Player
 
-Lumen is a desktop player for your local music and videos. It combines playback controls, a searchable media library, and a play queue in a modern interface.
+Your music and videos, beautifully together. Lumen is a free desktop player for your local media — a searchable library, a play queue, and polished playback controls in one clean interface.
+
+<p align="center"><img src="docs/images/hero.png" alt="Lumen Player" width="560" /></p>
 
 ## Download
 
-Get **[Lumen v1.7.0](https://github.com/Makerxm800/Lumen/releases/tag/v1.7.0)** from GitHub Releases:
+Get **[Lumen v1.8.0](https://github.com/Makerxm800/Lumen/releases/tag/v1.8.0)** from GitHub Releases:
 
-- **Windows x64:** download `Lumen-Windows-x64.exe` to install, or `Lumen-Windows-x64.zip` for the portable build.
-- **Mac:** download the `.dmg` for the usual install, or the `.zip`. Choose `arm64` for Apple silicon or `x64` for Intel Macs.
-
-Lumen is currently released for Windows x64 and macOS. The release page includes all available downloads and release notes.
+| Platform | Download |
+| --- | --- |
+| **Windows x64** | `Lumen-Windows-x64.exe` to install, or `Lumen-Windows-x64.zip` for the portable build |
+| **macOS** | `.dmg` to install, or `.zip` — choose `arm64` for Apple silicon, `x64` for Intel |
+| **Linux x64** | `Lumen-Linux-x64.AppImage`, or `Lumen-Linux-x64.deb` for Debian/Ubuntu |
 
 ## What it does
 
-- Add media files or scan folders into a library that stays saved between launches. Search, filter by audio or video, and sort by recently added, name, or type.
-- Play, pause, skip tracks, seek, change speed and volume, mute, shuffle, and repeat. Choose available audio and subtitle tracks.
-- Preview frames while scrubbing supported inline video. Zoom and pan video, or compare it with another browser-playable video.
-- Choose Light, Dark, or System appearance; switch between English and French; and adjust motion, ambient visuals, volume boost, and stable volume.
-- Check for updates from the app. Windows and macOS builds can download an update in the background and install it when you quit or choose **Restart and install**.
+- **Library that stays saved** — add files, scan folders, drag and drop, or press **Ctrl+V / ⌘V** to paste copied files, file paths, or a stream link (like VLC). Music and video items carry clear note/film icons everywhere. Search, filter by audio/video, sort by recently added, name, type, size, duration, or modified date, and pick a layout — **Poster** (default), Grid, List, or Compact.
+- **Real playback controls** — play/pause, skip, seek with frame previews, speed from 0.25× to 3×, volume boost to 130%, stable volume, shuffle, and repeat.
+- **Right-click anywhere** — browser-style menus that make sense for media: Play next, Add to queue, Show in folder, Copy path/link, queue move/remove, player speed/aspect/A-B loop/snapshot, sort/view/filter with checkmarks, recent media, and normal Cut/Copy/Paste in text fields.
+- **VLC-style power, Lumen look** — resume where you left off, A-B loop, frame snapshots (PNG to Pictures/Lumen), aspect ratio (Auto/16:9/4:3/21:9/Fill), equalizer presets, audio/subtitle delay, recent media, `.m3u` playlist save/load, and an Open network stream dialog.
+- **Video tools** — zoom and pan, split-view comparison, picture in picture, fullscreen, and audio/subtitle track selection.
+- **More formats** — Chromium plays common formats inline; mpv handles the rest (bundled on Windows).
+- **Your look, your language, your size** — Dark, Light, or System theme, compact UI with a Settings **Interface & text size** control (Small/Normal/Large, applied live), English/French interface, smooth animations that respect reduced-motion settings.
+- **Honest updates** — Settings shows your version with a **Check for updates** button and an automatic-updates toggle. Lumen checks GitHub Releases, downloads in the background on Windows/macOS, and installs when you restart. On Linux it opens the release page so you install the new AppImage/deb yourself.
+
+![Playing video in Lumen](docs/images/player-video.png)
+
+![Lumen library in Poster layout](docs/images/library-poster.png)
+
+![Right-click menu in Lumen](docs/images/context-menu.png)
 
 ## Keyboard shortcuts
 
@@ -29,14 +41,15 @@ Lumen is currently released for Windows x64 and macOS. The release page includes
 | M | Mute or unmute |
 | F | Toggle fullscreen |
 | N / P | Next / previous item |
-| Ctrl+O (Windows) / ⌘O (Mac) | Open media files |
-| Ctrl+K (Windows) / ⌘K (Mac) | Search the library |
+| Ctrl+O / ⌘O | Open media files |
+| Ctrl+K / ⌘K | Search the library |
+| Ctrl+V / ⌘V | Paste copied files, paths, or a stream link |
+| Right-click | Context menu for the item, queue, player, or library |
 
 ## Playback notes
 
-Lumen uses Chromium to play media it supports and mpv for additional formats. Windows packages include the mpv runtime. On macOS, install mpv for formats that need it; [Homebrew](https://brew.sh/) users can run `brew install mpv`. Some mpv-backed video opens in a separate playback window on macOS. DRM-protected, damaged, and uncommon files may not play.
+Windows packages include the mpv runtime. On macOS and Linux, install mpv for formats Chromium cannot play (`brew install mpv`, or `sudo apt install mpv`); some mpv-backed video opens in a separate playback window while Lumen keeps the controls. DRM-protected, damaged, and uncommon files may not play.
 
 ## Build from source
 
-See [`Lumen Player/README.md`](Lumen%20Player/README.md) for developer setup, platform-specific playback requirements, packaging, and more implementation details.
-
+See [`Lumen Player/README.md`](Lumen%20Player/README.md) for developer setup, packaging, and tests.
