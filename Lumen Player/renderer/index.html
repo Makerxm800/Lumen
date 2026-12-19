@@ -3,20 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0b0d11" />
+  <meta name="theme-color" content="#0d0b14" />
   <title>Lumen Player</title>
-  <link rel="stylesheet" href="./styles.css" />
-  <link rel="stylesheet" href="./modern.css" />
-  <link rel="stylesheet" href="./library-modern.css" />
-  <link rel="stylesheet" href="./interaction-polish.css" />
-  <link rel="stylesheet" href="./player-redesign.css" />
+  <link rel="stylesheet" href="./lumen.css" />
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand-mark" href="#player" aria-label="Lumen Player"><span class="brand-glyph">◢</span><span class="brand-name">LUMEN</span></a>
+      <a class="brand-mark" href="#player" aria-label="Lumen Player"><span class="brand-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6.5 8 5.5-8 5.5z" fill="#fff"/></svg></span><span class="brand-copy"><span class="brand-name">LUMEN</span><span class="brand-sub">MEDIA PLAYER</span></span></a>
       <nav class="nav-stack" aria-label="Main navigation">
-        <button class="nav-item active" data-page="player" title="Player"><span class="nav-icon" data-icon="play"></span><span>Player</span></button>
+        <button class="nav-item active" data-page="player" title="Player"><span class="nav-icon" data-icon="player"></span><span>Player</span></button>
         <button class="nav-item" data-page="library" title="Library"><span class="nav-icon" data-icon="library"></span><span>Library</span></button>
       </nav>
       <div class="sidebar-now">
@@ -45,6 +41,7 @@
                   <div class="empty-disc"><span data-icon="play"></span></div>
                   <span class="empty-kicker">YOUR PERSONAL MEDIA SPACE</span>
                   <p>Choose something from your library to begin</p>
+                  <span class="empty-hint" id="emptyHint">Drag &amp; drop files, or press Ctrl+V to paste media or a stream link</span>
                   <button id="emptyLibraryButton" class="stage-cta"><span data-icon="library"></span> Browse library</button>
                 </div>
                 <div id="videoSplit" class="video-split">
@@ -76,9 +73,12 @@
               </div>
               <div class="player-options" aria-label="Playback enhancements">
                 <span class="options-label">PLAYBACK</span>
-                <button id="ambientButton" class="option-chip active" title="Toggle ambient visuals"><span data-icon="sparkles"></span><span>Ambient</span></button>
+                <button id="ambientButton" class="option-chip active" title="Toggle ambient visuals"><span data-icon="ambient"></span><span>Ambient</span></button>
                 <button id="boostButton" class="option-chip" title="Allow volume above 100%"><span data-icon="boost"></span><span>Boost</span></button>
-                <button id="stableButton" class="option-chip" title="Reduce loudness changes"><span data-icon="wave"></span><span>Level audio</span></button>
+                <button id="stableButton" class="option-chip" title="Reduce loudness changes"><span data-icon="level"></span><span>Level audio</span></button>
+                <button id="abLoopButton" class="option-chip" title="Loop between two points"><span data-icon="abLoop"></span><span id="abLoopLabel">A-B loop</span></button>
+                <button id="snapshotButton" class="option-chip" title="Save the current video frame as a PNG"><span data-icon="camera"></span><span>Snapshot</span></button>
+                <button id="aspectButton" class="option-chip" title="Video aspect ratio"><span data-icon="aspect"></span><span id="aspectLabel">Aspect: Auto</span></button>
               </div>
             </article>
 
@@ -115,6 +115,7 @@
                     <input id="volumeSlider" class="range volume-range" type="range" min="0" max="100" value="80" aria-label="Volume"/>
                     <span id="volumeLabel" class="volume-label" aria-live="polite">80%</span>
                   </div>
+                  <button id="pipButton" class="icon-button control hidden" aria-label="Picture in picture" title="Picture in picture"><span data-icon="pip"></span></button>
                   <button id="fullscreenButton" class="icon-button control" aria-label="Fullscreen" title="Fullscreen"><span data-icon="fullscreen"></span></button>
                 </div>
               </div>
@@ -135,10 +136,13 @@
         <div class="library-toolbar">
           <label class="search-box"><span data-icon="search"></span><input id="librarySearch" type="search" placeholder="Search your library" autocomplete="off" aria-keyshortcuts="Control+K Meta+K"/><kbd id="librarySearchShortcut">Ctrl K</kbd></label>
           <label class="select-wrap"><span class="sr-only">Filter media type</span><select id="typeFilter" class="toolbar-select"><option value="all">All media</option><option value="audio">Audio</option><option value="video">Video</option></select></label>
-          <label class="select-wrap"><span class="sr-only">Sort library</span><select id="sortSelect" class="toolbar-select"><option value="recent">Recently added</option><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="type">Media type</option></select></label>
-          <div class="library-view-switch" role="group" aria-label="Library layout"><button id="libraryGridView" class="view-button active" type="button" aria-label="Grid view" aria-pressed="true">▦</button><button id="libraryListView" class="view-button" type="button" aria-label="List view" aria-pressed="false">☰</button></div>
-          <button id="libraryAddFiles" class="primary-small"><span data-icon="plus"></span>Add files</button>
-          <button id="libraryAddFolder" class="secondary-button"><span data-icon="folder"></span>Add folder</button>
+          <label class="select-wrap has-icon"><span class="select-icon" data-icon="sort"></span><span class="sr-only">Sort library</span><select id="sortSelect" class="toolbar-select"><option value="recent">Recently added</option><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="type">Media type</option><option value="size-desc">Largest first</option><option value="size-asc">Smallest first</option><option value="duration-desc">Longest first</option><option value="modified-desc">Recently modified</option></select></label>
+          <div class="library-view-switch" role="group" aria-label="Library layout"><button id="libraryPosterView" class="view-button active" type="button" aria-label="Poster view" title="Poster" aria-pressed="true"><span data-icon="poster"></span></button><button id="libraryGridView" class="view-button" type="button" aria-label="Grid view" title="Grid" aria-pressed="false"><span data-icon="grid"></span></button><button id="libraryListView" class="view-button" type="button" aria-label="List view" title="List" aria-pressed="false"><span data-icon="list"></span></button><button id="libraryCompactView" class="view-button" type="button" aria-label="Compact view" title="Compact" aria-pressed="false"><span data-icon="compact"></span></button></div>
+          <button id="recentButton" class="secondary-button" title="Recent media"><span data-icon="history"></span><span id="recentButtonLabel">Recent</span></button>
+          <button id="streamButton" class="secondary-button" title="Open a network stream"><span data-icon="stream"></span><span id="streamButtonLabel">Stream</span></button>
+          <button id="playlistButton" class="secondary-button" title="Save or load a playlist"><span data-icon="queue"></span><span id="playlistButtonLabel">Playlist</span></button>
+          <button id="libraryAddFiles" class="primary-small"><span data-icon="filePlus"></span>Add files</button>
+          <button id="libraryAddFolder" class="secondary-button"><span data-icon="folderPlus"></span>Add folder</button>
         </div>
         <div class="library-summary"><span id="libraryCount">0 items</span><span id="scanStatus" class="scan-status hidden"><span class="spinner"></span>Scanning in the background…</span></div>
         <div id="libraryList" class="library-list"></div>
@@ -152,37 +156,69 @@
       <header class="modal-header"><div><span class="eyebrow accent">LUMEN PREFERENCES</span><h2 id="settingsTitle">Settings</h2></div><button id="closeSettings" class="icon-button" aria-label="Close settings"><span data-icon="close"></span></button></header>
       <div class="settings-content">
         <section class="settings-group appearance-group">
-          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="sparkles"></span><h3 id="appearanceGroupTitle">Appearance</h3></div>
+          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="palette"></span><h3 id="appearanceGroupTitle">Appearance</h3></div>
           <p class="settings-section-note">Choose a look that feels right. Your theme is saved automatically.</p>
           <div class="theme-grid theme-grid-simple" id="themeGrid" role="group" aria-label="Color theme">
-            <button class="theme-card" type="button" data-theme-choice="dark" aria-pressed="false"><span class="theme-preview preview-dark"><i></i><i></i><i></i><b></b></span><span class="theme-card-copy"><strong data-theme-name="Dark">Dark</strong><small>Low-glare charcoal</small></span></button>
-            <button class="theme-card" type="button" data-theme-choice="light" aria-pressed="false"><span class="theme-preview preview-light"><i></i><i></i><i></i><b></b></span><span class="theme-card-copy"><strong data-theme-name="Light">Light</strong><small>Bright and clear</small></span></button>
-            <button class="theme-card" type="button" data-theme-choice="system" aria-pressed="false"><span class="theme-preview preview-system"><i></i><i></i><i></i><b></b></span><span class="theme-card-copy"><strong data-theme-name="System">System</strong><small>Follow device appearance</small></span></button>
+            <button class="theme-card" type="button" data-theme-choice="dark" aria-pressed="false"><span class="theme-preview preview-dark"><i></i><i></i><i></i><b></b></span><span class="theme-card-copy"><strong><span class="theme-name-icon" data-icon="moon"></span><span data-theme-name="Dark">Dark</span></strong><small>Low-glare charcoal</small></span></button>
+            <button class="theme-card" type="button" data-theme-choice="light" aria-pressed="false"><span class="theme-preview preview-light"><i></i><i></i><i></i><b></b></span><span class="theme-card-copy"><strong><span class="theme-name-icon" data-icon="sun"></span><span data-theme-name="Light">Light</span></strong><small>Bright and clear</small></span></button>
+            <button class="theme-card" type="button" data-theme-choice="system" aria-pressed="false"><span class="theme-preview preview-system"><i></i><i></i><i></i><b></b></span><span class="theme-card-copy"><strong><span class="theme-name-icon" data-icon="monitor"></span><span data-theme-name="System">System</span></strong><small>Follow device appearance</small></span></button>
           </div>
+          <div class="setting-row"><span class="setting-icon" data-icon="poster"></span><div class="setting-copy"><strong id="libraryLayoutLabel">Library layout</strong><span id="libraryLayoutDescription">Poster is the default. Pick the look you like.</span></div><select id="libraryLayoutSelect" class="setting-select"><option value="poster">Poster</option><option value="grid">Grid</option><option value="list">List</option><option value="compact">Compact</option></select></div>
+          <div class="setting-row ui-size-row"><span class="setting-icon" data-icon="textSize"></span><div class="setting-copy"><strong id="uiSizeLabel">Interface &amp; text size</strong><span id="uiSizeDescription">Make the whole app smaller or larger. Applies right away.</span></div>
+            <div class="segmented" id="uiSizeControl" role="group" aria-label="Interface and text size">
+              <button type="button" data-ui-size="small">Small</button><button type="button" data-ui-size="normal">Normal</button><button type="button" data-ui-size="large">Large</button>
+            </div></div>
         </section>
         <section class="settings-group motion-group">
-          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="wave"></span><h3 id="motionGroupTitle">Motion</h3></div>
-          <div class="setting-row"><span class="setting-icon" data-icon="sparkles"></span><div class="setting-copy"><strong id="smoothAnimationsLabel">Smooth animations</strong><span id="motionDescription">Hover, click and slide effects. Turn off for a calmer, faster feel.</span></div><button id="motionSwitch" class="switch-control" type="button" role="switch" aria-checked="true" aria-label="Smooth animations"><span></span></button></div>
+          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="motion"></span><h3 id="motionGroupTitle">Motion</h3></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="activity"></span><div class="setting-copy"><strong id="smoothAnimationsLabel">Smooth animations</strong><span id="motionDescription">Hover, click and slide effects. Turn off for a calmer, faster feel.</span></div><button id="motionSwitch" class="switch-control" type="button" role="switch" aria-checked="true" aria-label="Smooth animations"><span></span></button></div>
         </section>
         <section class="settings-group admin-group hidden" id="adminSetting">
-          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="settings"></span><h3 id="adminGroupTitle">Administrator</h3></div>
-          <div class="setting-row"><span class="setting-icon admin-icon">⌘</span><div class="setting-copy"><strong id="adminSettingLabel">Start as administrator</strong><span id="adminDescription">Windows only · restarts the app with elevated access.</span></div><button id="adminSwitch" class="switch-control" type="button" role="switch" aria-checked="false" aria-label="Start as administrator"><span></span></button></div>
+          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="shield"></span><h3 id="adminGroupTitle">Administrator</h3></div>
+          <div class="setting-row"><span class="setting-icon admin-icon" data-icon="lock"></span><div class="setting-copy"><strong id="adminSettingLabel">Start as administrator</strong><span id="adminDescription">Windows only · restarts the app with elevated access.</span></div><button id="adminSwitch" class="switch-control" type="button" role="switch" aria-checked="false" aria-label="Start as administrator"><span></span></button></div>
+        </section>
+        <section class="settings-group playback-group">
+          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="player"></span><h3 id="playbackGroupTitle">Playback</h3></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="ambient"></span><div class="setting-copy"><strong id="ambientSettingLabel">Ambient visuals</strong><span id="ambientSettingDescription">Animated artwork while audio plays.</span></div><button id="ambientSwitch" class="switch-control" type="button" role="switch" aria-checked="true" aria-label="Ambient visuals"><span></span></button></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="boost"></span><div class="setting-copy"><strong id="boostSettingLabel">Volume boost</strong><span id="boostSettingDescription">Allow volume above 100%, up to 130%.</span></div><button id="boostSwitch" class="switch-control" type="button" role="switch" aria-checked="false" aria-label="Volume boost"><span></span></button></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="level"></span><div class="setting-copy"><strong id="stableSettingLabel">Stable volume</strong><span id="stableSettingDescription">Reduce loudness jumps between quiet and loud parts.</span></div><button id="stableSwitch" class="switch-control" type="button" role="switch" aria-checked="false" aria-label="Stable volume"><span></span></button></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="captions"></span><div class="setting-copy"><strong id="annotationsSettingLabel">Subtitles and annotations</strong><span id="annotationsSettingDescription">Show subtitle tracks when the file provides them.</span></div><button id="annotationsSwitch" class="switch-control" type="button" role="switch" aria-checked="true" aria-label="Subtitles and annotations"><span></span></button></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="history"></span><div class="setting-copy"><strong id="resumeSettingLabel">Resume where you left off</strong><span id="resumeSettingDescription">Continue each file from its last position.</span></div><button id="resumeSwitch" class="switch-control" type="button" role="switch" aria-checked="true" aria-label="Resume where you left off"><span></span></button></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="level"></span><div class="setting-copy"><strong id="eqSettingLabel">Equalizer</strong><span id="eqSettingDescription">Sound preset for inline playback.</span></div><select id="eqSelect" class="setting-select"><option value="flat">Flat</option><option value="bass">Bass boost</option><option value="vocal">Vocal</option><option value="treble">Treble</option><option value="night">Night</option></select></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="aspect"></span><div class="setting-copy"><strong id="aspectSettingLabel">Aspect ratio</strong><span id="aspectSettingDescription">How video fills the player.</span></div><select id="aspectSelect" class="setting-select"><option value="auto">Auto</option><option value="16:9">16:9</option><option value="4:3">4:3</option><option value="21:9">21:9</option><option value="fill">Fill</option></select></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="activity"></span><div class="setting-copy"><strong id="audioDelayLabel">Audio delay</strong><span id="audioDelayDescription">Shift sound earlier or later, in milliseconds.</span></div><div class="stepper"><button id="audioDelayMinus" type="button" aria-label="Audio earlier">−</button><span id="audioDelayValue">0 ms</span><button id="audioDelayPlus" type="button" aria-label="Audio later">+</button></div></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="captions"></span><div class="setting-copy"><strong id="subtitleDelayLabel">Subtitle delay</strong><span id="subtitleDelayDescription">Shift subtitles earlier or later, in milliseconds.</span></div><div class="stepper"><button id="subtitleDelayMinus" type="button" aria-label="Subtitles earlier">−</button><span id="subtitleDelayValue">0 ms</span><button id="subtitleDelayPlus" type="button" aria-label="Subtitles later">+</button></div></div>
         </section>
         <section class="settings-group general-group">
-          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="settings"></span><h3 id="generalGroupTitle">General</h3></div>
-          <div class="setting-row language-row"><div class="setting-copy"><strong>Language</strong><span>Choose the interface language.</span></div><select id="languageSelect" class="setting-select"><option value="system">System default</option><option value="en">English</option><option value="fr">Français</option></select></div>
+          <div class="settings-section-heading"><span class="settings-section-icon" data-icon="sliders"></span><h3 id="generalGroupTitle">General</h3></div>
+          <div class="setting-row language-row"><span class="setting-icon" data-icon="globe"></span><div class="setting-copy"><strong>Language</strong><span>Choose the interface language.</span></div><select id="languageSelect" class="setting-select"><option value="system">System default</option><option value="en">English</option><option value="fr">Français</option></select></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="history"></span><div class="setting-copy"><strong id="recentSettingLabel">Recent media</strong><span id="recentSettingDescription">Recently played items, shown in the library and right-click menu.</span></div><button id="clearRecentButton" class="secondary-button compact-action">Clear</button></div>
+          <div class="setting-row"><span class="setting-icon" data-icon="queue"></span><div class="setting-copy"><strong id="playlistSettingLabel">Playlists</strong><span id="playlistSettingDescription">Save the queue as an .m3u file, or load one.</span></div><div class="row-actions"><button id="savePlaylistButton" class="secondary-button compact-action">Save</button><button id="loadPlaylistButton" class="secondary-button compact-action">Load</button></div></div>
         </section>
-        <section class="settings-group update-group"><div class="update-heading"><div><h3>Software updates</h3><p>Automatic checks and background downloads.</p></div><span class="version-chip" id="appVersion">v1.6.0</span></div>
-          <div class="setting-row update-auto-row"><span class="setting-icon" data-icon="arrow"></span><div class="setting-copy"><strong>Automatic updates</strong><span>Download in the background and apply automatically when you quit.</span></div><button id="autoUpdateSwitch" class="switch-control" type="button" role="switch" aria-checked="true" aria-label="Automatic updates"><span></span></button></div>
+        <section class="settings-group update-group"><div class="update-heading"><div><h3><span class="settings-section-icon inline" data-icon="update"></span>Software updates</h3><p>Automatic checks and background downloads.</p></div><span class="version-chip" id="appVersion">v1.8.0</span></div>
+          <div class="setting-row update-auto-row"><span class="setting-icon" data-icon="download"></span><div class="setting-copy"><strong>Automatic updates</strong><span>Download in the background and apply automatically when you quit.</span></div><button id="autoUpdateSwitch" class="switch-control" type="button" role="switch" aria-checked="true" aria-label="Automatic updates"><span></span></button></div>
           <div id="updateStatus" class="update-status">Checking for updates…</div>
-          <div class="update-actions"><button id="checkUpdatesButton" class="secondary-button">Check again</button><button id="downloadUpdateButton" class="primary-small hidden">Download update</button></div>
-          <p class="update-hint">Lumen downloads updates securely from its official release and installs them when you restart.</p>
+          <div class="update-actions"><button id="checkUpdatesButton" class="secondary-button">Check for updates</button><button id="downloadUpdateButton" class="primary-small hidden">Download update</button></div>
+          <p class="update-hint" id="updateHint">Checks GitHub for the latest Lumen release. On Windows and macOS, updates download and install on restart. On Linux, Lumen opens the release page so you install the new AppImage or deb yourself.</p>
         </section>
       </div>
-      <footer class="modal-footer"><span>Space play · ←/→ seek · ↑/↓ volume · F fullscreen</span><button id="doneSettings" class="primary-small">Done</button></footer>
+      <footer class="modal-footer"><span>Space play · ←/→ seek · F fullscreen · Ctrl+V paste · Right-click for more</span><button id="doneSettings" class="primary-small">Done</button></footer>
     </section>
   </div>
 
+  <div id="streamOverlay" class="modal-overlay hidden" role="presentation">
+    <section class="stream-modal" role="dialog" aria-modal="true" aria-labelledby="streamTitle">
+      <header class="modal-header"><div><span class="eyebrow accent">NETWORK STREAM</span><h2 id="streamTitle">Open stream</h2></div><button id="closeStream" class="icon-button" aria-label="Close"><span data-icon="close"></span></button></header>
+      <div class="stream-body">
+        <p id="streamHint">Paste an http(s) media or stream link. It is added to your library and starts playing.</p>
+        <input id="streamUrlInput" type="url" placeholder="https://example.com/stream.mp3" autocomplete="off" spellcheck="false" />
+        <div class="stream-actions"><button id="cancelStream" class="secondary-button">Cancel</button><button id="playStreamButton" class="primary-small"><span data-icon="play"></span><span>Play stream</span></button></div>
+      </div>
+    </section>
+  </div>
+  <div id="contextMenu" class="context-menu hidden" role="menu" aria-label="Context menu"></div>
+  <input id="playlistFileInput" type="file" accept=".m3u,.m3u8,audio/x-mpegurl" hidden />
+  <div id="dropOverlay" class="drop-overlay hidden" aria-hidden="true"><div class="drop-card"><span data-icon="download"></span><strong id="dropOverlayTitle">Drop media to add it</strong><span id="dropOverlayHint">Files and folders are added to your library.</span></div></div>
   <div id="trackMenu" class="track-menu hidden"></div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite" aria-atomic="true"></div>
   <input id="browserFileInput" type="file" accept="audio/*,video/*,.mkv,.avi,.flac,.opus" multiple hidden />
