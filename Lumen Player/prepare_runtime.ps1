@@ -1,4 +1,18 @@
+# Prepares the bundled Windows mpv runtime in ./runtime.
+#
+# The mpv build is pinned to an exact upstream release and verified against
+# its SHA-256 digest, so a Windows build can never silently ship with a
+# different (or missing) playback engine. Any failure stops the build loudly.
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+# Pinned: shinchiro/mpv-winbuild-cmake release 20261210, baseline x86_64 build.
+$MpvReleaseTag = '20261210'
+$MpvAssetName = 'mpv-x86_64-20261210-git-afd386480c.7z'
+$MpvAssetSha256 = 'f91b579ecbbf620c7dcd4de100e5a79589fb5ea224e9d2e95c78c792d5eea63a'
+$MpvAssetUrl = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$MpvReleaseTag/$MpvAssetName"
+
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $runtime = Join-Path $here 'runtime'
 $temp = Join-Path $env:TEMP ("lumen-mpv-" + [guid]::NewGuid().ToString('N'))
@@ -10,21 +24,39 @@ try {
     $sevenZip = Get-Command '7z.exe' -ErrorAction SilentlyContinue
     if ($sevenZip) { $sevenZipPath = $sevenZip.Source }
     if (-not $sevenZipPath) {
-        $candidate = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
-        if (Test-Path $candidate) { $sevenZipPath = $candidate }
+        foreach ($candidate in @(
+            (Join-Path $env:ProgramFiles '7-Zip\7z.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} '7-Zip\7z.exe')
+        )) {
+            if ($candidate -and (Test-Path $candidate)) { $sevenZipPath = $candidate; break }
+        }
     }
     if (-not $sevenZipPath) {
         throw '7-Zip is required to extract the portable mpv archive. Install 7-Zip, then run this script again.'
     }
 
-    Write-Host 'Looking up the latest baseline x64 mpv build from shinchiro/mpv-winbuild-cmake...'
-    $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest'
-    $asset = $release.assets | Where-Object { $_.name -match '^mpv-x86_64-[0-9].*\.7z$' -and $_.name -notmatch '-v3-' } | Select-Object -First 1
-    if (-not $asset) { throw 'No baseline x64 mpv archive was found in the latest release.' }
+    $archive = Join-Path $temp $MpvAssetName
+    Write-Host "Downloading pinned mpv runtime $MpvAssetName..."
+    $downloaded = $false
+    foreach ($attempt in 1..3) {
+        try {
+            Invoke-WebRequest -Uri $MpvAssetUrl -OutFile $archive -UseBasicParsing
+            $downloaded = $true
+            break
+        } catch {
+            Write-Host "Download attempt $attempt failed: $($_.Exception.Message)"
+            if ($attempt -eq 3) { throw }
+            Start-Sleep -Seconds (5 * $attempt)
+        }
+    }
+    if (-not $downloaded -or -not (Test-Path $archive)) { throw 'mpv runtime download did not produce a file.' }
 
-    $archive = Join-Path $temp $asset.name
-    Write-Host "Downloading $($asset.name) ($([math]::Round($asset.size / 1MB)) MB)..."
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive
+    $actualSha256 = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha256 -ne $MpvAssetSha256) {
+        throw "mpv runtime checksum mismatch. Expected $MpvAssetSha256, got $actualSha256. Refusing to bundle an unverified runtime."
+    }
+    Write-Host 'mpv runtime checksum verified.'
+
     & $sevenZipPath x $archive "-o$extract" -y | Out-Host
     if ($LASTEXITCODE -ne 0) { throw '7-Zip could not extract the mpv runtime archive.' }
 
@@ -34,6 +66,11 @@ try {
     New-Item -ItemType Directory -Path $stage | Out-Null
     Copy-Item -Path (Join-Path $mpv.Directory.FullName '*') -Destination $stage -Recurse -Force
     if (-not (Test-Path (Join-Path $stage 'mpv.exe'))) { throw 'Could not stage mpv.exe and its adjacent runtime files.' }
+
+    # Prove the staged binary actually runs before it can be packaged.
+    $versionOutput = & (Join-Path $stage 'mpv.exe') --version 2>&1 | Select-Object -First 1
+    if ($LASTEXITCODE -ne 0 -or -not $versionOutput) { throw 'The staged mpv.exe did not run. Refusing to bundle a broken runtime.' }
+    Write-Host "Staged runtime: $versionOutput"
 
     if (Test-Path $runtime) { Remove-Item -Path $runtime -Recurse -Force }
     Move-Item -Path $stage -Destination $runtime
