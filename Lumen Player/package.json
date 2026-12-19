@@ -1,14 +1,17 @@
 {
   "name": "lumen-player",
   "productName": "Lumen Player",
-  "version": "1.7.0",
-  "description": "A polished Electron media player for video and music",
+  "version": "1.8.0",
+  "description": "A polished desktop media player for your local music and videos",
+  "homepage": "https://github.com/Makerxm800/Lumen",
+  "desktopName": "ca.lumen.player",
   "main": "electron/main.js",
   "author": "Lumen",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
     "test": "node --test electron/*.test.js renderer/*.test.js",
+    "smoke": "electron scripts/smoke-electron.js",
     "dist": "electron-builder"
   },
   "devDependencies": {
@@ -28,33 +31,259 @@
     },
     "files": [
       "electron/**/*",
+      "!electron/**/*.test.js",
       "renderer/**/*",
-      "package.json",
-      "resources/**/*"
+      "!renderer/**/*.test.js",
+      "icon.png",
+      "package.json"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "mp4",
+        "name": "Lumen MP4 Media",
+        "description": "MP4 media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "m4v",
+        "name": "Lumen M4V Media",
+        "description": "M4V media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "mkv",
+        "name": "Lumen MKV Media",
+        "description": "MKV media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "avi",
+        "name": "Lumen AVI Media",
+        "description": "AVI media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "mov",
+        "name": "Lumen MOV Media",
+        "description": "MOV media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "wmv",
+        "name": "Lumen WMV Media",
+        "description": "WMV media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "webm",
+        "name": "Lumen WEBM Media",
+        "description": "WEBM media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "flv",
+        "name": "Lumen FLV Media",
+        "description": "FLV media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "mpg",
+        "name": "Lumen MPG Media",
+        "description": "MPG media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "mpeg",
+        "name": "Lumen MPEG Media",
+        "description": "MPEG media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "m2ts",
+        "name": "Lumen M2TS Media",
+        "description": "M2TS media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "ts",
+        "name": "Lumen TS Media",
+        "description": "TS media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "3gp",
+        "name": "Lumen 3GP Media",
+        "description": "3GP media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "ogv",
+        "name": "Lumen OGV Media",
+        "description": "OGV media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "mp3",
+        "name": "Lumen MP3 Media",
+        "description": "MP3 media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "flac",
+        "name": "Lumen FLAC Media",
+        "description": "FLAC media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "wav",
+        "name": "Lumen WAV Media",
+        "description": "WAV media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "ogg",
+        "name": "Lumen OGG Media",
+        "description": "OGG media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "opus",
+        "name": "Lumen OPUS Media",
+        "description": "OPUS media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "m4a",
+        "name": "Lumen M4A Media",
+        "description": "M4A media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "aac",
+        "name": "Lumen AAC Media",
+        "description": "AAC media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "wma",
+        "name": "Lumen WMA Media",
+        "description": "WMA media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "aiff",
+        "name": "Lumen AIFF Media",
+        "description": "AIFF media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "ape",
+        "name": "Lumen APE Media",
+        "description": "APE media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "ac3",
+        "name": "Lumen AC3 Media",
+        "description": "AC3 media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "amr",
+        "name": "Lumen AMR Media",
+        "description": "AMR media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": "wv",
+        "name": "Lumen WV Media",
+        "description": "WV media file",
+        "role": "Viewer"
+      }
     ],
     "win": {
       "icon": "icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Lumen-Windows-x64.${ext}",
       "extraResources": [
         {
           "from": "runtime",
           "to": "runtime"
         }
-      ],
-      "target": [
-        "zip"
-      ],
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Lumen Player",
+      "uninstallDisplayName": "Lumen Player",
       "artifactName": "Lumen-Windows-x64.${ext}"
     },
     "mac": {
       "icon": "icon.icns",
       "category": "public.app-category.video",
       "target": [
-        "zip",
-        "dmg"
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
       ],
-      "artifactName": "Lumen-macOS-${arch}.${ext}"
+      "artifactName": "Lumen-macOS-${arch}.${ext}",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "Lumen Player ${version}"
+    },
+    "linux": {
+      "icon": "icon.png",
+      "category": "AudioVideo;Player;",
+      "maintainer": "Lumen",
+      "synopsis": "Desktop player for local music and videos",
+      "description": "Lumen is a desktop player for your local music and videos, with a searchable library, play queue, and mpv-backed playback for extra formats.",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Lumen-Linux-x64.${ext}",
+      "syncDesktopName": true
     },
     "asar": true
   }
 }
-
