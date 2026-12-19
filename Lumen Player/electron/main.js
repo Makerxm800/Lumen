@@ -1,17 +1,27 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, shell } = require("electron");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const net = require("node:net");
 const { spawn, spawnSync } = require("node:child_process");
+const { pipeline } = require("node:stream/promises");
+const { Readable, Transform } = require("node:stream");
 const {
   MEDIA_EXTENSIONS,
+  LIBRARY_SORTS,
   assetForPlatform,
+  manualUpdateAsset,
   isNewerVersion,
-  mediaKind
+  isMediaPath,
+  isValidUpdateDownloadUrl,
+  mediaKind,
+  mediaPathsFromArgv
 } = require("./shared");
 
-const APP_VERSION = app.getVersion();
+// app.getVersion() returns the Electron version when running unpackaged
+// scripts; package.json is the single source of truth in every mode.
+let APP_VERSION = app.getVersion();
+try { APP_VERSION = require("../package.json").version || APP_VERSION; } catch {}
 const SETTINGS_FILE = path.join(app.getPath("userData"), "library.json");
 const MPV_PATH = process.platform === "win32"
   ? path.join(process.resourcesPath, "runtime", "mpv.exe")
@@ -20,7 +30,7 @@ const DEFAULT_STATE = {
   language: "system",
   library: [],
   librarySort: "recent",
-  libraryView: "grid",
+  libraryView: "poster",
   volume: 80,
   speed: 1,
   repeat: 0,
@@ -31,7 +41,18 @@ const DEFAULT_STATE = {
   annotations: true,
   theme: "dark",
   smoothAnimations: true,
-  autoUpdate: true
+  autoUpdate: true,
+  lastVolume: 80,
+  libraryMeta: {},
+  uiSize: "small",
+  resumePlayback: true,
+  resumePositions: {},
+  recent: [],
+  eqPreset: "flat",
+  audioDelay: 0,
+  subtitleDelay: 0,
+  aspectRatio: "auto",
+  queue: []
 };
 
 let mainWindow;
@@ -42,6 +63,8 @@ let mpvTracksCache = [];
 let autoUpdateEnabled = true;
 let stagedUpdate = null;
 let updateApplyStarted = false;
+let pendingOpenFiles = mediaPathsFromArgv(process.argv, app.isPackaged);
+let rendererReady = false;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -50,7 +73,8 @@ function createWindow() {
     minWidth: 760,
     minHeight: 540,
     title: "Lumen Player",
-    backgroundColor: "#0a0a11",
+    icon: path.join(__dirname, "..", "icon.png"),
+    backgroundColor: "#0d0b14",
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
@@ -60,6 +84,8 @@ function createWindow() {
       sandbox: true
     }
   });
+  mainWindow.setMenuBarVisibility(false);
+  mainWindow.webContents.on("context-menu", (event) => event.preventDefault());
   mainWindow.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
   mainWindow.once("ready-to-show", () => mainWindow.show());
   mainWindow.on("closed", () => { mainWindow = null; });
@@ -67,11 +93,23 @@ function createWindow() {
 
 function getMpvExecutable() {
   if (process.platform === "win32") {
-    if (fs.existsSync(MPV_PATH)) return MPV_PATH;
-    return null;
+    return fs.existsSync(MPV_PATH) ? MPV_PATH : null;
   }
-  const choices = ["/opt/homebrew/bin/mpv", "/usr/local/bin/mpv", "/opt/local/bin/mpv", "/usr/bin/mpv"];
-  return choices.find((candidate) => fs.existsSync(candidate)) || "mpv";
+  const choices = ["/opt/homebrew/bin/mpv", "/usr/local/bin/mpv", "/opt/local/bin/mpv", "/usr/bin/mpv", "/snap/bin/mpv"];
+  const known = choices.find((candidate) => fs.existsSync(candidate));
+  if (known) return known;
+  for (const dir of String(process.env.PATH || "").split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, "mpv");
+    try { fs.accessSync(candidate, fs.constants.X_OK); return candidate; } catch {}
+  }
+  return null;
+}
+
+function mpvMissingError() {
+  if (process.platform === "win32") return new Error("The bundled mpv playback runtime is missing. Reinstall the Windows package.");
+  if (process.platform === "darwin") return new Error("This format needs mpv. Install it with Homebrew (brew install mpv), then try again.");
+  return new Error("This format needs mpv. Install it with your package manager (for example: sudo apt install mpv), then try again.");
 }
 
 function isAdministrator() {
@@ -113,7 +151,7 @@ function ipcAddress() {
 function startMpv() {
   if (mpvProcess && mpvProcess.exitCode === null) return true;
   const executable = getMpvExecutable();
-  if (!executable) throw new Error("The bundled mpv playback runtime is missing. Reinstall the Windows package.");
+  if (!executable) throw mpvMissingError();
   mpvSocketPath = ipcAddress();
   if (process.platform !== "win32") { try { fs.rmSync(mpvSocketPath, { force: true }); } catch {} }
   const args = [
@@ -124,7 +162,7 @@ function startMpv() {
   mpvProcess = spawn(executable, args, {
     windowsHide: true,
     stdio: "ignore",
-    cwd: path.dirname(executable)
+    cwd: path.isAbsolute(executable) ? path.dirname(executable) : undefined
   });
   mpvProcess.on("error", (error) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("playback-error", `Could not start mpv: ${error.message}`);
@@ -133,12 +171,13 @@ function startMpv() {
   return true;
 }
 
-function mpvRequest(command, timeoutMs = 850) {
+function mpvRequest(command, timeoutMs = 1500) {
   if (!mpvProcess || mpvProcess.exitCode !== null) throw new Error("The playback engine is not running.");
-  const payload = JSON.stringify({ command, request_id: mpvRequestId++ }) + "\n";
+  const requestId = mpvRequestId++;
+  const payload = JSON.stringify({ command, request_id: requestId }) + "\n";
   return new Promise((resolve, reject) => {
     let finished = false;
-    let data = "";
+    let buffer = "";
     let socket;
     let connectionAttempts = 0;
     const timeout = setTimeout(() => complete(new Error("mpv did not respond in time.")), timeoutMs);
@@ -148,16 +187,25 @@ function mpvRequest(command, timeoutMs = 850) {
       socket = net.createConnection(mpvSocketPath);
       socket.once("connect", () => socket.write(payload));
       socket.on("data", (chunk) => {
-        data += chunk.toString();
-        const newline = data.indexOf("\n");
-        if (newline >= 0) {
-          try { complete(null, JSON.parse(data.slice(0, newline))); }
-          catch { complete(new Error("mpv returned invalid playback data.")); }
+        buffer += chunk.toString();
+        let newline;
+        // mpv also sends unsolicited event lines on this socket; only the
+        // line carrying our request_id is the answer.
+        while ((newline = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, newline);
+          buffer = buffer.slice(newline + 1);
+          if (!line.trim()) continue;
+          let message;
+          try { message = JSON.parse(line); } catch { continue; }
+          if (message.request_id !== requestId) continue;
+          if (message.error && message.error !== "success") complete(new Error(message.error));
+          else complete(null, message.data);
+          return;
         }
       });
       socket.once("error", (error) => {
         socket.destroy();
-        if (connectionAttempts < 12 && !finished) setTimeout(connect, 40);
+        if (connectionAttempts < 15 && !finished) setTimeout(connect, 40);
         else complete(error);
       });
     }
@@ -165,10 +213,9 @@ function mpvRequest(command, timeoutMs = 850) {
       if (finished) return;
       finished = true;
       clearTimeout(timeout);
-      socket.destroy();
+      if (socket) socket.destroy();
       if (error) reject(error);
-      else if (result?.error && result.error !== "success") reject(new Error(result.error));
-      else resolve(result?.data);
+      else resolve(result);
     }
     connect();
   });
@@ -188,41 +235,95 @@ async function readState() {
   return { running: true, position: Number(position) || 0, duration: Number(duration) || 0, paused: Boolean(paused), eof, tracks: mpvTracksCache };
 }
 
+function sanitizeState(state) {
+  const input = state && typeof state === "object" ? state : {};
+  const isLibraryEntry = (item) => typeof item === "string" &&
+    (isMediaPath(item) || /^https?:\/\//i.test(item));
+  const library = Array.isArray(input.library)
+    ? [...new Set(input.library.filter(isLibraryEntry))].slice(0, 20000)
+    : [];
+  const librarySet = new Set(library);
+  const libraryMeta = {};
+  if (input.libraryMeta && typeof input.libraryMeta === "object") {
+    for (const [key, value] of Object.entries(input.libraryMeta)) {
+      if (!librarySet.has(key) || !value || typeof value !== "object") continue;
+      const meta = {};
+      for (const field of ["size", "modified", "duration"]) {
+        const num = Number(value[field]);
+        if (Number.isFinite(num) && num > 0) meta[field] = num;
+      }
+      if (Object.keys(meta).length) libraryMeta[key] = meta;
+    }
+  }
+  return {
+    ...DEFAULT_STATE,
+    language: ["system", "en", "fr"].includes(input.language) ? input.language : "system",
+    librarySort: LIBRARY_SORTS.includes(input.librarySort) ? input.librarySort : "recent",
+    libraryView: ["poster", "grid", "list", "compact"].includes(input.libraryView) ? input.libraryView : "poster",
+    volume: Math.max(0, Math.min(input.volumeBoost ? 130 : 100, Number(input.volume) || 0)),
+    lastVolume: Math.max(1, Math.min(130, Number(input.lastVolume) || 80)),
+    speed: Math.max(0.25, Math.min(3, Number(input.speed) || 1)),
+    repeat: Math.max(0, Math.min(2, Number(input.repeat) || 0)),
+    shuffle: Boolean(input.shuffle), ambient: input.ambient !== false,
+    volumeBoost: Boolean(input.volumeBoost), stableVolume: Boolean(input.stableVolume),
+    annotations: input.annotations !== false,
+    theme: ["dark", "light", "system"].includes(input.theme) ? input.theme : "dark",
+    smoothAnimations: input.smoothAnimations !== false,
+    autoUpdate: input.autoUpdate !== false,
+    uiSize: ["small", "normal", "large"].includes(input.uiSize) ? input.uiSize : "small",
+    resumePlayback: input.resumePlayback !== false,
+    resumePositions: Object.fromEntries(
+      Object.entries(input.resumePositions && typeof input.resumePositions === "object" ? input.resumePositions : {})
+        .filter(([key, value]) => librarySet.has(key) && value && Number.isFinite(Number(value.position)) && Number(value.position) > 0)
+        .slice(0, 2000)
+        .map(([key, value]) => [key, {
+          position: Math.max(0, Number(value.position) || 0),
+          duration: Math.max(0, Number(value.duration) || 0)
+        }])
+    ),
+    recent: Array.isArray(input.recent)
+      ? [...new Set(input.recent.filter(isLibraryEntry))].slice(0, 30)
+      : [],
+    eqPreset: ["flat", "bass", "vocal", "treble", "night"].includes(input.eqPreset) ? input.eqPreset : "flat",
+    audioDelay: Math.max(-2000, Math.min(2000, Math.round(Number(input.audioDelay) || 0))),
+    subtitleDelay: Math.max(-2000, Math.min(2000, Math.round(Number(input.subtitleDelay) || 0))),
+    aspectRatio: ["auto", "16:9", "4:3", "21:9", "fill"].includes(input.aspectRatio) ? input.aspectRatio : "auto",
+    queue: Array.isArray(input.queue)
+      ? [...new Set(input.queue.filter((item) => librarySet.has(item)))].slice(0, 20000)
+      : [],
+    library,
+    libraryMeta
+  };
+}
+
 async function loadState() {
   try {
     const parsed = JSON.parse(await fsp.readFile(SETTINGS_FILE, "utf8"));
-    autoUpdateEnabled = parsed.autoUpdate !== false;
-    return { ...DEFAULT_STATE, ...parsed, library: Array.isArray(parsed.library) ? parsed.library : [] };
+    const safe = sanitizeState(parsed);
+    autoUpdateEnabled = safe.autoUpdate;
+    return safe;
   } catch {
     autoUpdateEnabled = true;
-    return { ...DEFAULT_STATE, library: [] };
+    return { ...DEFAULT_STATE, library: [], libraryMeta: {} };
   }
 }
 
-async function saveState(state) {
-  if (!state || typeof state !== "object") return false;
-  const safe = {
-    ...DEFAULT_STATE,
-    language: ["system", "en", "fr"].includes(state.language) ? state.language : "system",
-    librarySort: ["recent", "name-asc", "name-desc", "type"].includes(state.librarySort) ? state.librarySort : "recent",
-    libraryView: ["grid", "list"].includes(state.libraryView) ? state.libraryView : "grid",
-    volume: Math.max(0, Math.min(state.volumeBoost ? 130 : 100, Number(state.volume) || 0)),
-    speed: Math.max(0.25, Math.min(3, Number(state.speed) || 1)),
-    repeat: Math.max(0, Math.min(2, Number(state.repeat) || 0)),
-    shuffle: Boolean(state.shuffle), ambient: Boolean(state.ambient),
-    volumeBoost: Boolean(state.volumeBoost), stableVolume: Boolean(state.stableVolume),
-    annotations: Boolean(state.annotations),
-    theme: ["dark", "light", "system"].includes(state.theme) ? state.theme : "dark",
-    smoothAnimations: state.smoothAnimations !== false,
-    autoUpdate: state.autoUpdate !== false,
-    library: Array.isArray(state.library) ? [...new Set(state.library.filter((item) => typeof item === "string"))].slice(0, 20000) : []
+let saveStateChain = Promise.resolve();
+function saveState(state) {
+  if (!state || typeof state !== "object") return Promise.resolve(false);
+  const safe = sanitizeState(state);
+  // Serialize writes: concurrent saves sharing one .tmp file raced and lost
+  // renames (ENOENT) when playback/settings persisted at the same moment.
+  const write = async () => {
+    await fsp.mkdir(path.dirname(SETTINGS_FILE), { recursive: true });
+    autoUpdateEnabled = safe.autoUpdate;
+    const temporary = `${SETTINGS_FILE}.${process.pid}.tmp`;
+    await fsp.writeFile(temporary, JSON.stringify(safe, null, 2));
+    await fsp.rename(temporary, SETTINGS_FILE);
+    return true;
   };
-  await fsp.mkdir(path.dirname(SETTINGS_FILE), { recursive: true });
-  autoUpdateEnabled = safe.autoUpdate;
-  const temporary = `${SETTINGS_FILE}.tmp`;
-  await fsp.writeFile(temporary, JSON.stringify(safe, null, 2));
-  await fsp.rename(temporary, SETTINGS_FILE);
-  return true;
+  saveStateChain = saveStateChain.then(write, write);
+  return saveStateChain;
 }
 
 function listFile(file) {
@@ -252,12 +353,30 @@ async function scanFolder(root) {
   return found;
 }
 
+async function snapshotPath(name) {
+  const safe = String(name || "Lumen snapshot").replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Lumen snapshot";
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  let directory = process.env.LUMEN_SNAPSHOT_DIR || "";
+  if (!directory) {
+    try { directory = path.join(app.getPath("pictures"), "Lumen"); }
+    catch { directory = path.join(app.getPath("downloads"), "Lumen"); }
+  }
+  await fsp.mkdir(directory, { recursive: true });
+  return path.join(directory, `${safe} ${stamp}.png`);
+}
+
 function registerIpc() {
   ipcMain.handle("app:version", () => APP_VERSION);
   ipcMain.handle("app:platform", () => process.platform);
   ipcMain.handle("app:is-admin", () => isAdministrator());
   ipcMain.handle("app:restart-admin", () => relaunchAsAdministrator());
   ipcMain.handle("app:state-load", loadState);
+  ipcMain.handle("app:pending-open-files", () => {
+    rendererReady = true;
+    const files = pendingOpenFiles.filter((file) => isMediaPath(file));
+    pendingOpenFiles = [];
+    return files;
+  });
   ipcMain.handle("app:state-save", (_event, state) => saveState(state));
   ipcMain.handle("files:open", async () => {
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -272,7 +391,41 @@ function registerIpc() {
     if (result.canceled || !result.filePaths[0]) return [];
     return scanFolder(result.filePaths[0]);
   });
-  ipcMain.handle("files:scan", (_event, directory) => scanFolder(directory));
+  ipcMain.handle("files:scan", (_event, directory) => {
+    if (typeof directory !== "string" || !path.isAbsolute(directory)) return [];
+    return scanFolder(directory);
+  });
+  ipcMain.handle("files:stat", async (_event, files) => {
+    const list = Array.isArray(files) ? files.filter((f) => typeof f === "string").slice(0, 20000) : [];
+    const out = {};
+    await Promise.all(list.map(async (file) => {
+      try {
+        const stat = await fsp.stat(file);
+        if (stat.isFile()) out[file] = { size: stat.size, modified: stat.mtimeMs };
+      } catch {}
+    }));
+    return out;
+  });
+ipcMain.handle("clipboard:files", () => {
+    // Files copied in Explorer/Finder/Files don't always surface in the
+    // renderer's paste event, so read the OS clipboard file list here.
+    try {
+      const formats = clipboard.availableFormats();
+      if (process.platform === "win32" && formats.includes("FileNameW")) {
+        const raw = clipboard.readBuffer("FileNameW").toString("utf16le").replace(/\0.*$/s, "");
+        return raw ? [raw] : [];
+      }
+      if (process.platform === "darwin" && formats.includes("NSFilenamesPboardType")) {
+        const plist = clipboard.read("NSFilenamesPboardType");
+        return [...plist.matchAll(/<string>([^<]+)<\/string>/g)].map((match) =>
+          match[1].replaceAll("&amp;", "&").replaceAll("&lt;", "<").replaceAll("&gt;", ">"));
+      }
+      const text = clipboard.readText() || "";
+      return text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.startsWith("file://"))
+        .map((line) => { try { return decodeURIComponent(new URL(line).pathname); } catch { return ""; } })
+        .filter(Boolean);
+    } catch { return []; }
+  });
   ipcMain.handle("files:reveal", (_event, file) => {
     if (typeof file === "string" && path.isAbsolute(file)) shell.showItemInFolder(file);
   });
@@ -282,11 +435,17 @@ function registerIpc() {
     return shell.openExternal(url.href);
   });
   ipcMain.handle("mpv:open", async (_event, file, config) => {
-    if (typeof file !== "string" || !path.isAbsolute(file) || !fs.existsSync(file)) throw new Error("That media file is no longer available.");
+    const isStream = typeof file === "string" && /^https?:\/\//i.test(file);
+    if (isStream) { try { new URL(file); } catch { throw new Error("That stream link is not valid."); } }
+    else if (typeof file !== "string" || !path.isAbsolute(file) || !fs.existsSync(file)) throw new Error("That media file is no longer available.");
     startMpv();
     await mpvRequest(["set_property", "volume-max", config?.volumeBoost ? 130 : 100]);
     await mpvRequest(["set_property", "speed", Number(config?.speed) || 1]);
     await mpvRequest(["set_property", "sid", config?.annotations === false ? "no" : "auto"]);
+    await mpvRequest(["set_property", "audio-delay", (Number(config?.audioDelay) || 0) / 1000]).catch(() => {});
+    await mpvRequest(["set_property", "sub-delay", (Number(config?.subtitleDelay) || 0) / 1000]).catch(() => {});
+    const aspectMap = { "16:9": "16:9", "4:3": "4:3", "21:9": "21:9" };
+    await mpvRequest(["set_property", "video-aspect-override", aspectMap[config?.aspectRatio] || "no"]).catch(() => {});
     // mpv keeps filters while its idle process is reused for the next file.
     // Reset our named filter first so a previous track cannot leak settings.
     await mpvRequest(["af", "remove", "@lumen"]).catch(() => {});
@@ -296,7 +455,7 @@ function registerIpc() {
     return true;
   });
   ipcMain.handle("mpv:command", async (_event, operation, value) => {
-    const allowed = new Set(["play", "pause", "toggle", "seek", "volume", "volume-max", "speed", "fullscreen", "sid", "aid", "annotations", "stable-volume", "stop"]);
+    const allowed = new Set(["play", "pause", "toggle", "seek", "volume", "volume-max", "speed", "fullscreen", "sid", "aid", "annotations", "stable-volume", "stop", "audio-delay", "sub-delay", "aspect", "ab-loop", "snapshot"]);
     if (!allowed.has(operation)) throw new Error("That playback action is not supported.");
     if (!mpvProcess || mpvProcess.exitCode !== null) return false;
     switch (operation) {
@@ -316,6 +475,23 @@ function registerIpc() {
           ? ["af", "add", "@lumen:acompressor=threshold=0.12:ratio=3"]
           : ["af", "remove", "@lumen"];
         return mpvRequest(args).catch(() => false);
+      }
+      case "audio-delay": return mpvRequest(["set_property", "audio-delay", Math.max(-2, Math.min(2, (Number(value) || 0) / 1000))]);
+      case "sub-delay": return mpvRequest(["set_property", "sub-delay", Math.max(-2, Math.min(2, (Number(value) || 0) / 1000))]);
+      case "aspect": {
+        const map = { "16:9": "16:9", "4:3": "4:3", "21:9": "21:9" };
+        return mpvRequest(["set_property", "video-aspect-override", map[value] || "no"]).catch(() => false);
+      }
+      case "ab-loop": {
+        const a = value && Number.isFinite(Number(value.a)) ? Number(value.a) : "no";
+        const b = value && Number.isFinite(Number(value.b)) ? Number(value.b) : "no";
+        await mpvRequest(["set_property", "ab-loop-a", a]).catch(() => {});
+        return mpvRequest(["set_property", "ab-loop-b", b]).catch(() => false);
+      }
+      case "snapshot": {
+        const target = await snapshotPath(value);
+        await mpvRequest(["screenshot-to-file", target, "video"]);
+        return target;
       }
       case "stop": return mpvRequest(["stop"]);
     }
@@ -345,6 +521,37 @@ function registerIpc() {
     try { await mpvRequest(["quit"]); } catch { mpvProcess.kill(); }
     return true;
   });
+  ipcMain.handle("snapshot:save", async (_event, dataUrl, name) => {
+    const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
+    if (!match) throw new Error("That snapshot image is not valid.");
+    const target = await snapshotPath(name);
+    await fsp.writeFile(target, Buffer.from(match[1], "base64"));
+    return target;
+  });
+  ipcMain.handle("snapshot:mpv", async (_event, name) => {
+    if (!mpvProcess || mpvProcess.exitCode !== null) throw new Error("No mpv video is playing to snapshot.");
+    const target = await snapshotPath(name);
+    await mpvRequest(["screenshot-to-file", target, "video"]);
+    return target;
+  });
+  ipcMain.handle("playlist:save", async (_event, content) => {
+    const text = String(content || "");
+    if (!text.startsWith("#EXTM3U") || text.length > 5 * 1024 * 1024) throw new Error("That playlist is not valid.");
+    if (process.env.LUMEN_PLAYLIST_DIR) {
+      await fsp.mkdir(process.env.LUMEN_PLAYLIST_DIR, { recursive: true });
+      const target = path.join(process.env.LUMEN_PLAYLIST_DIR, "Lumen Playlist.m3u");
+      await fsp.writeFile(target, text, "utf8");
+      return target;
+    }
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: "Save playlist",
+      defaultPath: "Lumen Playlist.m3u",
+      filters: [{ name: "Playlist", extensions: ["m3u"] }]
+    });
+    if (result.canceled || !result.filePath) return "";
+    await fsp.writeFile(result.filePath, text, "utf8");
+    return result.filePath;
+  });
   ipcMain.handle("update:check", checkForUpdate);
   ipcMain.handle("update:download", (_event, release) => downloadUpdate(release));
   ipcMain.handle("update:apply", (_event, downloaded) => applyUpdate(downloaded));
@@ -352,7 +559,8 @@ function registerIpc() {
 
 async function checkForUpdate() {
   const assetName = assetForPlatform(process.platform, process.arch);
-  if (!assetName) throw new Error("Automatic downloads are available for Windows and macOS builds.");
+  const manualAsset = manualUpdateAsset(process.platform, process.arch);
+  if (!assetName && !manualAsset) throw new Error("Update checks are not available for this platform build.");
   const response = await fetch("https://api.github.com/repos/Makerxm800/Lumen/releases/latest", {
     headers: { "User-Agent": "Lumen-Electron-Updater", "Accept": "application/vnd.github+json" }
   });
@@ -362,6 +570,16 @@ async function checkForUpdate() {
   const version = String(tag || "").replace(/^v/, "");
   if (!version) throw new Error("The latest GitHub release has no version tag.");
   if (!isNewerVersion(version, APP_VERSION)) return { current: true, version: APP_VERSION };
+  if (!assetName) {
+    // Linux: AppImage/deb installs are updated by the user, never swapped
+    // behind their back. Report the release honestly with a download link.
+    const manual = (release.assets || []).find((item) => item.name === manualAsset);
+    return {
+      current: false,
+      manual: true,
+      release: { version, pageUrl: release.html_url, assetName: manualAsset, assetUrl: manual?.browser_download_url || release.html_url }
+    };
+  }
   const asset = (release.assets || []).find((item) => item.name === assetName);
   if (!asset?.browser_download_url) throw new Error(`The latest release does not include ${assetName}.`);
   return { current: false, release: { version, pageUrl: release.html_url, assetName, assetUrl: asset.browser_download_url } };
@@ -370,21 +588,33 @@ async function checkForUpdate() {
 async function downloadUpdate(release) {
   if (!release || typeof release.assetName !== "string" || typeof release.assetUrl !== "string") throw new Error("The update details are invalid.");
   const expected = assetForPlatform(process.platform, process.arch);
-  const url = new URL(release.assetUrl);
-  if (release.assetName !== expected || url.hostname !== "github.com" || !url.pathname.startsWith("/Makerxm800/Lumen/releases/download/")) {
+  if (!expected || release.assetName !== expected || !isValidUpdateDownloadUrl(release.assetUrl, expected)) {
     throw new Error("The update download link did not match this platform.");
   }
-  const response = await fetch(url, { headers: { "User-Agent": "Lumen-Electron-Updater" }, redirect: "follow" });
-  if (!response.ok) throw new Error(`Update download failed (${response.status}).`);
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length < 1024 || bytes.length > 600 * 1024 * 1024) throw new Error("The update package looks incomplete or unexpectedly large.");
+  const response = await fetch(release.assetUrl, { headers: { "User-Agent": "Lumen-Electron-Updater" }, redirect: "follow" });
+  if (!response.ok || !response.body) throw new Error(`Update download failed (${response.status}).`);
   const updatesDirectory = path.join(app.getPath("userData"), "updates");
   await fsp.mkdir(updatesDirectory, { recursive: true });
   const destination = path.join(updatesDirectory, release.assetName);
   const temp = `${destination}.part`;
-  await fsp.writeFile(temp, bytes);
-  await fsp.rm(destination, { force: true });
-  await fsp.rename(temp, destination);
+  const limit = 600 * 1024 * 1024;
+  let received = 0;
+  const counter = new Transform({
+    transform(chunk, _encoding, callback) {
+      received += chunk.length;
+      if (received > limit) callback(new Error("The update package is unexpectedly large."));
+      else callback(null, chunk);
+    }
+  });
+  try {
+    await pipeline(Readable.fromWeb(response.body), counter, fs.createWriteStream(temp));
+    if (received < 1024) throw new Error("The update package looks incomplete.");
+    await fsp.rm(destination, { force: true });
+    await fsp.rename(temp, destination);
+  } catch (error) {
+    await fsp.rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
   stagedUpdate = { path: destination, version: release.version, assetName: release.assetName };
   return stagedUpdate;
 }
@@ -428,6 +658,39 @@ async function applyUpdate(downloaded) {
     return true;
   }
   throw new Error("Automatic installation is not supported on this platform.");
+}
+
+function flushPendingOpenFiles() {
+  if (!pendingOpenFiles.length || !mainWindow || mainWindow.isDestroyed()) return;
+  const files = pendingOpenFiles.filter((file) => isMediaPath(file));
+  pendingOpenFiles = [];
+  if (files.length) mainWindow.webContents.send("open-media", files);
+}
+
+function queueOpenFiles(files) {
+  const media = (files || []).filter((file) => isMediaPath(file));
+  if (!media.length) return;
+  pendingOpenFiles.push(...media);
+  if (rendererReady && mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+    flushPendingOpenFiles();
+  }
+}
+
+// macOS "Open with Lumen" / file association.
+app.on("open-file", (event, file) => {
+  event.preventDefault();
+  queueOpenFiles([file]);
+});
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", (_event, argv) => {
+    queueOpenFiles(mediaPathsFromArgv(argv, app.isPackaged));
+  });
 }
 
 app.whenReady().then(async () => {
