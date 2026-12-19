@@ -1,12 +1,5 @@
-# Python legacy/reference files
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-
-# JavaScript dependencies, Rust and packaging outputs
+# JavaScript dependencies and packaging outputs
 **/node_modules/
-**/target/
 build/
 dist/
 *.spec.tmp
