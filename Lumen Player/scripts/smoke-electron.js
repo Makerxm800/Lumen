@@ -27,9 +27,28 @@ fs.mkdirSync(userData, { recursive: true });
 app.setPath("userData", userData);
 app.disableHardwareAcceleration();
 
+function makeWav(name, seconds, freq) {
+  const sampleRate = 22050;
+  const samples = sampleRate * seconds;
+  const buffer = Buffer.alloc(44 + samples * 2);
+  buffer.write("RIFF", 0); buffer.writeUInt32LE(36 + samples * 2, 4);
+  buffer.write("WAVEfmt ", 8); buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20); buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24); buffer.writeUInt32LE(sampleRate * 2, 28);
+  buffer.writeUInt16LE(2, 32); buffer.writeUInt16LE(16, 34);
+  buffer.write("data", 36); buffer.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++) {
+    buffer.writeInt16LE(Math.round(Math.sin(2 * Math.PI * freq * i / sampleRate) * 12000), 44 + i * 2);
+  }
+  const out = path.join(mediaDir, name);
+  fs.writeFileSync(out, buffer);
+  return out;
+}
+
 function makeMedia() {
   const ffmpeg = spawnSync("ffmpeg", ["-version"], { encoding: "utf8" });
-  const files = [];
+  let files = [];
+  try {
   if (ffmpeg.status === 0) {
     const run = (args) => {
       const result = spawnSync("ffmpeg", ["-y", "-v", "error", ...args], { encoding: "utf8" });
@@ -55,24 +74,28 @@ function makeMedia() {
     audio("Midnight City.mp3", 18, 330, "libmp3lame");
     audio("Golden Hour.mp3", 21, 392, "libmp3lame");
     audio("Northern Lights.flac", 15, 262, "flac");
-  } else {
-    // No ffmpeg: write a real 12-second WAV tone by hand.
-    const sampleRate = 22050;
-    const seconds = 12;
-    const samples = sampleRate * seconds;
-    const buffer = Buffer.alloc(44 + samples * 2);
-    buffer.write("RIFF", 0); buffer.writeUInt32LE(36 + samples * 2, 4);
-    buffer.write("WAVEfmt ", 8); buffer.writeUInt32LE(16, 16);
-    buffer.writeUInt16LE(1, 20); buffer.writeUInt16LE(1, 22);
-    buffer.writeUInt32LE(sampleRate, 24); buffer.writeUInt32LE(sampleRate * 2, 28);
-    buffer.writeUInt16LE(2, 32); buffer.writeUInt16LE(16, 34);
-    buffer.write("data", 36); buffer.writeUInt32LE(samples * 2, 40);
-    for (let i = 0; i < samples; i++) {
-      buffer.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * i / sampleRate) * 12000), 44 + i * 2);
-    }
-    const out = path.join(mediaDir, "Tone Test.wav");
-    fs.writeFileSync(out, buffer);
-    files.push(out);
+  }
+  } catch (error) {
+    // ffmpeg present but unusable (missing codecs etc.): fall through to the
+    // hand-written WAV set instead of dying before any check runs.
+    console.log(`ffmpeg media generation failed (${error.message}); using WAV fallback`);
+    files = [];
+  }
+  if (!files.length) {
+    // No usable ffmpeg (e.g. a bare CI runner): write a full multi-item WAV
+    // library by hand, with the same titles the checks look for. A single
+    // fallback file used to crash later checks that index library row [1],
+    // sort/search/recent/playlist by title, etc. Aurora is the longest file
+    // so sort-by-size still puts it first. Video-only checks are skipped in
+    // this mode; CI installs ffmpeg so the full set runs there.
+    console.log("ffmpeg unavailable; using hand-written WAV fallback media");
+    files = [
+      makeWav("Aurora Skies.wav", 21, 440),
+      makeWav("Ocean Drive.wav", 14, 523),
+      makeWav("Midnight City.wav", 18, 330),
+      makeWav("Golden Hour.wav", 17, 392),
+      makeWav("Northern Lights.wav", 15, 262)
+    ];
   }
   return files.sort();
 }
@@ -141,7 +164,30 @@ app.whenReady().then(async () => {
     if (!win) throw new Error("main window was not created");
     win.setSize(1280, 800);
     const wc = win.webContents;
-    const js = (code) => wc.executeJavaScript(code, true);
+    // Name the current section and wrap every renderer call so a failure
+    // reports WHICH step threw (plus renderer console errors) instead of
+    // Electron's bare "Script failed to execute" harness error.
+    let currentStep = "boot";
+    const step = (name) => { currentStep = name; console.log(`STEP ${name}`); };
+    const js = async (code) => {
+      try {
+        return await wc.executeJavaScript(code, true);
+      } catch (error) {
+        throw new Error(
+          `step "${currentStep}" renderer script failed: ${String(code).slice(0, 240)}` +
+          (consoleErrors.length ? ` | renderer console errors: ${consoleErrors.join(" | ")}` : " | no renderer console errors captured"),
+          { cause: error }
+        );
+      }
+    };
+    const waitFor = async (description, code, timeoutMs = 10000) => {
+      const deadline = Date.now() + timeoutMs;
+      for (;;) {
+        if (await js(code)) return;
+        if (Date.now() > deadline) throw new Error(`step "${currentStep}" timed out waiting for ${description}`);
+        await sleep(250);
+      }
+    };
     const shot = async (name) => {
       if (!SHOTS_DIR) return;
       const image = await wc.capturePage();
@@ -149,7 +195,7 @@ app.whenReady().then(async () => {
       console.log("screenshot", name);
     };
     const contextMenuOn = async (findCode) => {
-      await js(`(() => { const el = ${findCode}; const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 30, clientY: r.top + 20 })); })()`);
+      await js(`(() => { const el = ${findCode}; if (!el) throw new Error('context menu target not found'); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 30, clientY: r.top + 20 })); })()`);
       await sleep(350);
       return js(`[...document.querySelectorAll('#contextMenu .context-item')].map(e => e.textContent.trim()).join(' | ')`);
     };
@@ -159,12 +205,14 @@ app.whenReady().then(async () => {
       return clicked;
     };
     await sleep(1400);
-
+    step("boot and library load");
+    await waitFor("queue to populate", `document.querySelector('#queueCount')?.textContent === '${media.length}'`);
     check("preload bridge is available", await js(`typeof window.lumen`) === "object");
     check("library loaded from disk", await js(`document.querySelector('#queueCount').textContent`) === String(media.length),
       `${media.length} items`);
     await shot("player-empty.png");
 
+    step("video playback");
     const hasVideo = media.some((file) => file.endsWith(".mp4"));
     if (hasVideo) {
       await js(`[...document.querySelectorAll('.queue-item')].find(e => e.textContent.includes('Aurora')).click()`);
@@ -257,6 +305,7 @@ app.whenReady().then(async () => {
       check("next advances the queue", nextTitle !== "Aurora Skies", nextTitle);
     }
 
+    step("audio playback");
     const audioName = media.find((file) => /\.(mp3|wav|flac)$/.test(file));
     if (audioName) {
       const label = path.basename(audioName).replace(/\.[^.]+$/, "");
@@ -268,8 +317,10 @@ app.whenReady().then(async () => {
     }
 
     // Library: sort, search, views, metadata
+    step("library layouts, menus, sort, search");
     await js(`document.querySelector('[data-page="library"]').click()`);
-    await sleep(900);
+    await waitFor("library rows to render", `document.querySelectorAll('.library-row').length >= ${Math.min(media.length, 2)}`);
+    await sleep(450);
     check("Poster layout is the default", await js(`document.querySelector('#libraryList').classList.contains('library-poster')`) === true);
     await shot("library-poster.png");
     const libraryMenu = await contextMenuOn(`document.querySelectorAll('.library-row')[1]`);
@@ -312,7 +363,7 @@ app.whenReady().then(async () => {
       await js(`(() => { document.querySelector('#sortSelect').value = 'size-desc'; document.querySelector('#sortSelect').dispatchEvent(new Event('change', {bubbles:true})); })()`);
       await sleep(450);
       const largest = await js(`document.querySelector('.library-row-name')?.textContent`);
-      check("sort by size puts a video first", /Aurora|Ocean/.test(largest || ""), largest);
+      check("sort by size puts the largest file first", /Aurora|Ocean/.test(largest || ""), largest);
       const meta = await js(`document.querySelector('.library-kind')?.textContent`);
       check("library shows size metadata", /\d+(\.\d+)? (KB|MB)/.test(meta || ""), meta);
 
@@ -325,6 +376,7 @@ app.whenReady().then(async () => {
     }
 
     // Settings: theme, toggles, language
+    step("settings, updater, theme, language");
     await js(`document.querySelector('#settingsButton').click()`);
     await sleep(750);
     await shot("settings.png");
@@ -377,6 +429,7 @@ app.whenReady().then(async () => {
 
 
     // Paste (Ctrl+V) + drag/drop import, VLC-style
+    step("paste and drag-drop import");
     const audioSource = media.find((file) => /\.(mp3|wav|flac)$/.test(file));
     let imported = 0;
     if (audioSource) {
@@ -415,6 +468,7 @@ app.whenReady().then(async () => {
     }
 
     // Playlist save + load round-trip through the real UI
+    step("playlist save and load");
     await js(`document.querySelector('[data-page="library"]').click()`);
     await sleep(600);
     await js(`document.querySelector('#playlistButton').click()`);
@@ -437,6 +491,7 @@ app.whenReady().then(async () => {
     check("playlist load restores the queue and plays", queueAfterLoad === queueBeforeLoad && (await js(`document.querySelector('#trackTitle').textContent`)) !== "Nothing playing", `${queueBeforeLoad} -> ${queueAfterLoad}`);
 
     // Persistence
+    step("persistence");
     await sleep(900);
     const saved = JSON.parse(fs.readFileSync(path.join(userData, "library.json"), "utf8"));
     check("library persisted", Array.isArray(saved.library) && saved.library.length === media.length + imported, `${saved.library?.length} vs ${media.length}+${imported}`);
@@ -455,6 +510,9 @@ app.whenReady().then(async () => {
     app.exit(failed.length ? 1 : 0);
   } catch (error) {
     console.error("SMOKE HARNESS ERROR", error);
+    if (error.cause) console.error("caused by:", error.cause);
+    console.error(`checks completed before failure: ${results.filter((r) => r.ok).length}/${results.length} passed`);
+    if (consoleErrors.length) console.error("renderer console errors:", consoleErrors.join(" | "));
     app.exit(2);
   }
 });
