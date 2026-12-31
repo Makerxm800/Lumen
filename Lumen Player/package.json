@@ -1,7 +1,7 @@
 {
   "name": "lumen-player",
   "productName": "Lumen Player",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "A polished desktop media player for your local music and videos",
   "homepage": "https://github.com/Makerxm800/Lumen",
   "desktopName": "ca.lumen.player",
