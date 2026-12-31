@@ -6,7 +6,7 @@ on:
       version:
         description: Release version (without the leading v)
         required: true
-        default: '1.8.0'
+        default: '1.9.0'
         type: string
       publish_release:
         description: Create a public GitHub Release after all platform builds pass
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: Lumen Player/package-lock.json
 
@@ -96,8 +96,9 @@ jobs:
             Windows-x64)
               test -s dist/Lumen-Windows-x64.exe
               test -s dist/Lumen-Windows-x64.zip
-              # The portable zip is what the in-app updater installs: it must
-              # contain the app and the bundled mpv runtime.
+              # The portable zip must contain the app and the bundled mpv
+              # runtime. (The in-app updater downloads the NSIS .exe above
+              # and installs it silently with /S, then relaunches Lumen.)
               "$PY" - <<'PY'
           import zipfile
           names = zipfile.ZipFile("dist/Lumen-Windows-x64.zip").namelist()
