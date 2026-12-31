@@ -6,7 +6,7 @@ Your music and videos, beautifully together. Lumen is a free desktop player for 
 
 ## Download
 
-Get **[Lumen v1.8.0](https://github.com/Makerxm800/Lumen/releases/tag/v1.8.0)** from GitHub Releases:
+Get **[Lumen v1.9.0](https://github.com/Makerxm800/Lumen/releases/tag/v1.9.0)** from GitHub Releases:
 
 | Platform | Download |
 | --- | --- |
@@ -22,14 +22,20 @@ Get **[Lumen v1.8.0](https://github.com/Makerxm800/Lumen/releases/tag/v1.8.0)** 
 - **VLC-style power, Lumen look** — resume where you left off, A-B loop, frame snapshots (PNG to Pictures/Lumen), aspect ratio (Auto/16:9/4:3/21:9/Fill), equalizer presets, audio/subtitle delay, recent media, `.m3u` playlist save/load, and an Open network stream dialog.
 - **Video tools** — zoom and pan, split-view comparison, picture in picture, fullscreen, and audio/subtitle track selection.
 - **More formats** — Chromium plays common formats inline; mpv handles the rest (bundled on Windows).
-- **Your look, your language, your size** — Dark, Light, or System theme, compact UI with a Settings **Interface & text size** control (Small/Normal/Large, applied live), English/French interface, smooth animations that respect reduced-motion settings.
-- **Honest updates** — Settings shows your version with a **Check for updates** button and an automatic-updates toggle. Lumen checks GitHub Releases, downloads in the background on Windows/macOS, and installs when you restart. On Linux it opens the release page so you install the new AppImage/deb yourself.
+- **Your look, your language, your size** — a slim icon rail, floating glass player bar, and cinematic Poster cards in Dark, Light, or System theme; compact UI with a Settings **Interface & text size** control (Small/Normal/Large, applied live), English/French interface, smooth animations that respect reduced-motion settings.
+- **Updates that just work** — Settings shows your version with a **Check for updates** button and an automatic-updates toggle. Lumen checks the latest GitHub release, downloads the right installer for your computer with a progress bar, and verifies it. On **Windows** it installs silently (no wizard clicks) and relaunches Lumen; on **macOS** the new app replaces the old one and reopens; on **Linux** the AppImage replaces itself and relaunches, while a deb install is updated through the release page.
 
 ![Playing video in Lumen](docs/images/player-video.png)
 
 ![Lumen library in Poster layout](docs/images/library-poster.png)
 
+![Settings in Lumen](docs/images/settings.png)
+
+![Update downloaded and ready to install silently](docs/images/settings-updates.png)
+
 ![Right-click menu in Lumen](docs/images/context-menu.png)
+
+Watch the [showcase video](docs/images/lumen-showcase.mp4) — the real app moving through the library, player, layouts, themes, and settings.
 
 ## Keyboard shortcuts
 

@@ -1,6 +1,6 @@
-## Lumen v1.8.0
+## Lumen v1.9.0
 
-Your music and videos, beautifully together — now on Windows, macOS, **and Linux**.
+Your music and videos, beautifully together — with a remade look and updates that install themselves.
 
 ### Downloads
 
@@ -10,14 +10,12 @@ Your music and videos, beautifully together — now on Windows, macOS, **and Lin
 
 ### What's new
 
-- **Remade design** — a clean violet-to-pink identity matching the app icon, polished toggles and sliders, smooth animations, and Dark/Light/System themes.
-- **Linux builds** — AppImage and deb, with honest update checks that point to the new release.
-- **Right-click menus** — Play next, queue actions, copy path/link, player tools, sort/layout/filter, recent media, and text editing, all in Lumen's own style.
-- **More player power** — resume where you left off, A-B loop, frame snapshots, aspect ratio, equalizer presets, audio/subtitle delay, recent media, `.m3u` playlists, and network streams.
-- **Layouts + compact UI** — new Poster layout by default (Grid/List/Compact too), smaller theme cards and buttons, and an Interface & text size setting (Small/Normal/Large).
-- **Smarter library** — sort by size, duration, and modified date with real file metadata, reveal-in-folder, and drag-and-drop for files and folders.
-- **Playback that makes sense** — shuffle never repeats the current track, Previous restarts the track first, picture in picture for video, and ambient visuals driven by the real audio.
-- **Open with Lumen** — media file associations on every platform; double-clicking a file adds it and plays it.
-- **Settings that do what they say** — playback toggles in Settings mirror the player, French follows your system language, and every preference persists.
-- **Fixed the desktop bridge** — the sandboxed preload previously failed to load, which silently disabled the library persistence, mpv engine, folder scanning, and updater in the installed app. All of it works now.
-- **Reliable Windows runtime** — the bundled mpv build is pinned and checksum-verified, so the Windows package always ships a working playback engine.
+- **Remade interface** — a slim icon rail with the settings gear at its foot, a floating glass player bar, cinematic Poster cards, ink-graphite surfaces with aurora edge light, and smoother motion everywhere. Every feature is still here: library, queue, layouts, right-click menus, resume, A-B loop, snapshots, aspect ratio, equalizer, delays, playlists, network streams, and picture in picture.
+- **Updates that just work** — Lumen checks the latest GitHub release, downloads the right installer for your computer with a progress bar, and verifies the download before installing. On Windows the installer runs silently — no wizard clicks — and Lumen relaunches itself. On macOS the new app replaces the old one and reopens. On Linux the AppImage replaces itself and relaunches; a deb install is updated through the release page, honestly, since the package manager owns it.
+- **Clearer settings** — the circular gear opens the settings popup over the app (close with the X, Esc, or clicking outside), toggles stay visible in Dark and Light, and close buttons highlight red on hover like Windows.
+- **Same Lumen underneath** — Dark/Light/System themes, English/French, Interface & text size (Small/Normal/Large), file associations, single instance, and the mpv engine for extra formats (bundled on Windows).
+
+### Notes
+
+- macOS builds are not notarized yet, so Gatekeeper may ask you to confirm the first launch.
+- Windows builds are unsigned, so SmartScreen may warn on first install.
