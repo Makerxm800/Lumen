@@ -85,9 +85,9 @@ const FR = {
   "Video is playing in Lumen": "La vidéo est en lecture dans Lumen", "This format is using the full mpv playback engine.": "Ce format utilise le moteur mpv.",
   "Playback speed": "Vitesse de lecture", "Nothing here yet": "Rien pour le moment", "Update available": "Mise à jour disponible",
   "You have the latest version": "Vous avez la dernière version", "Checking for updates…": "Recherche des mises à jour…",
-  "Lumen downloads updates securely from its official release and installs them when you restart.": "Lumen télécharge les mises à jour depuis ses publications officielles et les installe au redémarrage.",
-  "Automatic updates": "Mises à jour automatiques", "Download in the background and apply automatically when you quit.": "Téléchargez en arrière-plan et appliquez automatiquement à la fermeture.",
-  "Restart and install": "Redémarrer et installer", "Update ready": "Mise à jour prête", "Downloading update…": "Téléchargement de la mise à jour…", "Update downloaded. Restart to install.": "Mise à jour téléchargée. Redémarrez pour l’installer.",
+  "Update downloaded and verified. Install it silently and relaunch Lumen.": "Mise à jour téléchargée et vérifiée. Installez-la en silence et relancez Lumen.", "Install now & relaunch": "Installer et relancer", "Installing silently… Lumen will relaunch.": "Installation silencieuse… Lumen va se relancer.",
+  "Automatic updates": "Mises à jour automatiques", "Check automatically, download the new installer, then install silently and relaunch when you confirm — or when you quit.": "Vérifier automatiquement, télécharger le nouvel installateur, puis installer en silence et relancer quand vous confirmez — ou à la fermeture.",
+  "Update ready": "Mise à jour prête", "Downloading update…": "Téléchargement de la mise à jour…",
   Appearance: "Apparence", Theme: "Thème", Motion: "Animations", General: "Général", "Smooth animations": "Animations fluides",
   "Hover, click and slide effects. Turn off for a calmer, faster feel.": "Effets au survol, au clic et au déplacement. Désactivez-les pour une interface plus calme.",
   Administrator: "Administrateur", "Start as administrator": "Démarrer en tant qu’administrateur", "Windows only · restarts the app with elevated access.": "Windows uniquement · redémarre l’application avec des droits élevés.",
@@ -118,13 +118,13 @@ const FR = {
   "Low-glare charcoal": "Charbon doux pour les yeux", "Bright and clear": "Lumineux et clair",
   "Follow device appearance": "Suivre l’apparence de l’appareil",
   "Language": "Langue", "Choose the interface language.": "Choisissez la langue de l’interface.",
-  "Automatic checks and background downloads.": "Vérifications automatiques et téléchargements en arrière-plan.",
+  "Real installer, silent install, automatic relaunch.": "Installateur réel, installation silencieuse, relance automatique.",
   "Open release page": "Ouvrir la page de publication",
   "Drop media to add it": "Déposez vos médias pour les ajouter",
   "Files and folders are added to your library.": "Les fichiers et dossiers sont ajoutés à votre bibliothèque.",
   "Showing the first": "Affichage des", "of": "sur", "search to narrow the list": "recherchez pour filtrer la liste",
   "Automatic updates are off. Use Check for updates any time.": "Les mises à jour automatiques sont désactivées. Vérifiez quand vous voulez.",
-  "Checks GitHub for the latest Lumen release. On Windows and macOS, updates download and install on restart. On Linux, Lumen opens the release page so you install the new AppImage or deb yourself.": "Vérifie la dernière publication Lumen sur GitHub. Sous Windows et macOS, les mises à jour se téléchargent et s’installent au redémarrage. Sous Linux, Lumen ouvre la page de publication pour installer vous-même le nouvel AppImage ou deb.",
+  "Checks GitHub for the latest Lumen release and downloads the right installer for this computer. On Windows it installs silently (no wizard) and relaunches Lumen; on macOS the new app replaces this one and reopens; on Linux the AppImage replaces itself and relaunches, while a deb install is updated through the release page.": "Vérifie la dernière publication Lumen sur GitHub et télécharge le bon installateur pour cet ordinateur. Sous Windows, l’installation est silencieuse (sans assistant) et relance Lumen ; sous macOS, la nouvelle application remplace celle-ci et se rouvre ; sous Linux, l’AppImage se remplace et se relance, tandis qu’une installation deb se met à jour via la page de publication.",
   "Play next": "Lire ensuite", "Add to queue": "Ajouter à la file", "Remove from queue": "Retirer de la file",
   "Play now": "Lire maintenant", "Move up": "Monter", "Move down": "Descendre",
   "Copy file path": "Copier le chemin", "Copy title": "Copier le titre", "Copy link": "Copier le lien",
@@ -256,14 +256,14 @@ function localize() {
   $$(".theme-card [data-theme-name]").forEach((node) => { node.textContent = tr(node.dataset.themeName); });
   $(".update-heading h3").textContent = tr("Software updates");
   $(".update-auto-row .setting-copy strong").textContent = tr("Automatic updates");
-  $(".update-auto-row .setting-copy span").textContent = tr("Download in the background and apply automatically when you quit.");
+  $(".update-auto-row .setting-copy span").textContent = tr("Check automatically, download the new installer, then install silently and relaunch when you confirm — or when you quit.");
   $("#checkUpdatesButton").textContent = tr("Check for updates");
   $("#downloadUpdateButton").textContent = tr("Download update");
-  $("#downloadUpdateButton").textContent = tr(updateDownloaded ? "Restart and install" : (updateRelease?.manual ? "Open release page" : "Download update"));
+  $("#downloadUpdateButton").textContent = tr(updateDownloaded ? "Install now & relaunch" : (updateRelease?.manual ? "Open release page" : "Download update"));
   $("#autoUpdateSwitch").setAttribute("aria-checked", String(state.autoUpdate !== false));
   $("#autoUpdateSwitch").classList.toggle("on", state.autoUpdate !== false);
   $("#doneSettings").textContent = tr("Done");
-  $("#updateHint").textContent = tr("Checks GitHub for the latest Lumen release. On Windows and macOS, updates download and install on restart. On Linux, Lumen opens the release page so you install the new AppImage or deb yourself.");
+  $("#updateHint").textContent = tr("Checks GitHub for the latest Lumen release and downloads the right installer for this computer. On Windows it installs silently (no wizard) and relaunches Lumen; on macOS the new app replaces this one and reopens; on Linux the AppImage replaces itself and relaunches, while a deb install is updated through the release page.");
   $("#playbackGroupTitle").textContent = tr("Playback");
   $("#ambientSettingLabel").textContent = tr("Ambient visuals");
   $("#ambientSettingDescription").textContent = tr("Animated artwork while audio plays.");
@@ -277,7 +277,7 @@ function localize() {
   $$(".theme-card small").forEach((node, i) => { node.textContent = tr(["Low-glare charcoal", "Bright and clear", "Follow device appearance"][i]); });
   $(".language-row .setting-copy strong").textContent = tr("Language");
   $(".language-row .setting-copy span").textContent = tr("Choose the interface language.");
-  $(".update-heading p").textContent = tr("Automatic checks and background downloads.");
+  $(".update-heading p").textContent = tr("Real installer, silent install, automatic relaunch.");
   $("#dropOverlayTitle").textContent = tr("Drop media to add it");
   $("#dropOverlayHint").textContent = tr("Files and folders are added to your library.");
   $$("#typeFilter option").forEach((option) => { option.textContent = tr({ all: "All media", audio: "Audio", video: "Video" }[option.value]); });
@@ -1496,9 +1496,30 @@ function drawVisualizer(timestamp = 0) {
   }
   ctx.beginPath(); ctx.arc(cx, cy, (52 + pulse * 2) * scale, 0, Math.PI * 2); ctx.fillStyle = `rgba(${accent},.13)`; ctx.fill();
 }
+function formatBytes(bytes) {
+  const value = Number(bytes) || 0;
+  if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  if (value >= 1024) return `${Math.round(value / 1024)} KB`;
+  return `${value} B`;
+}
+function showUpdateProgress(progress) {
+  const wrap = $("#updateProgress");
+  if (!wrap) return;
+  if (!progress || progress.phase === "error") { wrap.classList.add("hidden"); return; }
+  wrap.classList.remove("hidden");
+  const percent = progress.percent === null || progress.percent === undefined
+    ? null : Math.max(0, Math.min(100, Number(progress.percent) || 0));
+  $("#updateProgressFill").style.width = percent === null ? "35%" : `${percent}%`;
+  $("#updateProgressFill").classList.toggle("indeterminate", percent === null);
+  const label = $("#updateProgressLabel");
+  if (progress.phase === "installing") label.textContent = tr("Installing silently… Lumen will relaunch.");
+  else if (progress.phase === "ready") label.textContent = `${tr("Update ready")} · 100% · ${formatBytes(progress.received)}`;
+  else label.textContent = `${tr("Downloading update…")} ${percent === null ? "" : `${percent}% · `}${formatBytes(progress.received)}${progress.total ? ` / ${formatBytes(progress.total)}` : ""}`;
+}
 async function checkForUpdates() {
   const status = $("#updateStatus"); status.className = "update-status"; status.textContent = tr("Checking for updates…");
   $("#downloadUpdateButton").classList.add("hidden");
+  showUpdateProgress(null);
   try {
     if (!API) throw new Error("Open the installed desktop app to check for releases.");
     const result = await API.checkUpdate();
@@ -1508,7 +1529,7 @@ async function checkForUpdates() {
     }
     updateRelease = result.release;
     updateRelease.manual = Boolean(result.manual);
-    status.textContent = `${tr("Update available")} · v${updateRelease.version}`;
+    status.textContent = `${tr("Update available")} · v${updateRelease.version} · ${updateRelease.assetName}${updateRelease.assetSize ? ` · ${formatBytes(updateRelease.assetSize)}` : ""}`;
     const button = $("#downloadUpdateButton");
     button.classList.remove("hidden");
     button.textContent = tr(result.manual ? "Open release page" : "Download update");
@@ -1525,14 +1546,18 @@ async function downloadUpdate() {
   const button = $("#downloadUpdateButton");
   button.disabled = true;
   button.textContent = tr("Downloading update…");
+  $("#updateStatus").className = "update-status";
   $("#updateStatus").textContent = `${tr("Downloading update…")} ${updateRelease.assetName}`;
+  showUpdateProgress({ phase: "downloading", received: 0, total: updateRelease.assetSize || 0, percent: 0 });
   try {
     updateDownloaded = await API.downloadUpdate(updateRelease);
-    $("#updateStatus").textContent = `${tr("Update downloaded. Restart to install.")} · v${updateDownloaded.version}`;
+    showUpdateProgress({ phase: "ready", received: updateDownloaded.size || updateRelease.assetSize || 0, percent: 100 });
+    $("#updateStatus").textContent = `${tr("Update downloaded and verified. Install it silently and relaunch Lumen.")} · v${updateDownloaded.version}`;
     $("#updateStatus").className = "update-status ok";
-    button.textContent = tr("Restart and install");
+    button.textContent = tr("Install now & relaunch");
     notify(`Lumen v${updateDownloaded.version} is ready to install`);
   } catch (error) {
+    showUpdateProgress(null);
     $("#updateStatus").textContent = error.message || "Update download failed.";
     $("#updateStatus").className = "update-status error";
     button.textContent = tr("Download update");
@@ -1544,11 +1569,14 @@ async function installDownloadedUpdate() {
   if (!API || !updateDownloaded) return downloadUpdate();
   const button = $("#downloadUpdateButton");
   button.disabled = true;
-  $("#updateStatus").textContent = tr("Installing update…");
+  $("#updateStatus").className = "update-status";
+  $("#updateStatus").textContent = tr("Installing silently… Lumen will relaunch.");
+  showUpdateProgress({ phase: "installing", percent: 100 });
   try {
     await API.applyUpdate(updateDownloaded);
-    $("#updateStatus").textContent = tr("Restarting to install update…");
+    $("#updateStatus").textContent = tr("Installing silently… Lumen will relaunch.");
   } catch (error) {
+    showUpdateProgress(null);
     $("#updateStatus").textContent = error.message || "Could not install the update.";
     $("#updateStatus").className = "update-status error";
     button.disabled = false;
@@ -2682,6 +2710,7 @@ async function initialize() {
       API.pendingOpenFiles().then(openExternal).catch(() => {});
     }
   }
+  if (API?.onUpdateProgress) API.onUpdateProgress(showUpdateProgress);
   if (API && state.autoUpdate !== false) checkForUpdates();
   else if (API) { $("#updateStatus").textContent = tr("Automatic updates are off. Use Check for updates any time."); }
   else { $("#updateStatus").textContent = "Update checks are available in the installed desktop app."; }

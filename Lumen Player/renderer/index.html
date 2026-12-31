@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0d0b14" />
+  <meta name="theme-color" content="#07090f" />
   <title>Lumen Player</title>
   <link rel="stylesheet" href="./lumen.css" />
 </head>
@@ -21,13 +21,13 @@
         <strong id="sidebarTrack">Nothing playing</strong>
         <span id="sidebarTrackType">Your library</span>
       </div>
-      <div class="sidebar-foot"><span class="status-dot"></span><span>READY</span></div>
+      <div class="sidebar-foot"><button id="settingsButton" class="icon-button settings-trigger" aria-label="Settings" title="Settings"><span data-icon="settings"></span></button><span class="rail-ready"><span class="status-dot"></span><span>READY</span></span></div>
     </aside>
 
     <main class="workspace">
       <header class="topbar">
         <div class="topbar-title"><div class="breadcrumb"><span>LUMEN</span><span class="crumb-slash">/</span><span>MEDIA PLAYER</span></div><h1 id="pageHeading">Now Playing</h1></div>
-        <div class="topbar-actions"><span class="topbar-status"><span class="status-dot"></span>LOCAL LIBRARY</span><button id="settingsButton" class="icon-button settings-trigger" aria-label="Settings" title="Settings"><span data-icon="settings"></span></button></div>
+        <div class="topbar-actions"><span class="topbar-status"><span class="status-dot"></span>LOCAL LIBRARY</span><span class="version-chip topbar-version">v1.9.0</span></div>
       </header>
 
       <section id="playerPage" class="page player-page">
@@ -132,7 +132,7 @@
       </section>
 
       <section id="libraryPage" class="page library-page hidden">
-        <section class="library-hero"><div><span class="eyebrow accent">YOUR COLLECTION</span><h2>Everything you love,<br/>all in one place.</h2><p>Browse, sort, and play your local media.</p></div><div class="library-hero-art"><span class="hero-orb orb-a"></span><span class="hero-orb orb-b"></span><span class="hero-glyph" data-icon="library"></span><span class="hero-count"><strong id="heroLibraryCount">0</strong><small>ITEMS</small></span></div></section>
+        <section class="library-hero"><div><span class="eyebrow accent">YOUR COLLECTION</span><h2>Everything you love, all in one place.</h2><p>Browse, sort, and play your local media.</p></div><div class="library-hero-art"><span class="hero-orb orb-a"></span><span class="hero-orb orb-b"></span><span class="hero-glyph" data-icon="library"></span><span class="hero-count"><strong id="heroLibraryCount">0</strong><small>ITEMS</small></span></div></section>
         <div class="library-toolbar">
           <label class="search-box"><span data-icon="search"></span><input id="librarySearch" type="search" placeholder="Search your library" autocomplete="off" aria-keyshortcuts="Control+K Meta+K"/><kbd id="librarySearchShortcut">Ctrl K</kbd></label>
           <label class="select-wrap"><span class="sr-only">Filter media type</span><select id="typeFilter" class="toolbar-select"><option value="all">All media</option><option value="audio">Audio</option><option value="video">Video</option></select></label>
@@ -195,11 +195,12 @@
           <div class="setting-row"><span class="setting-icon" data-icon="history"></span><div class="setting-copy"><strong id="recentSettingLabel">Recent media</strong><span id="recentSettingDescription">Recently played items, shown in the library and right-click menu.</span></div><button id="clearRecentButton" class="secondary-button compact-action">Clear</button></div>
           <div class="setting-row"><span class="setting-icon" data-icon="queue"></span><div class="setting-copy"><strong id="playlistSettingLabel">Playlists</strong><span id="playlistSettingDescription">Save the queue as an .m3u file, or load one.</span></div><div class="row-actions"><button id="savePlaylistButton" class="secondary-button compact-action">Save</button><button id="loadPlaylistButton" class="secondary-button compact-action">Load</button></div></div>
         </section>
-        <section class="settings-group update-group"><div class="update-heading"><div><h3><span class="settings-section-icon inline" data-icon="update"></span>Software updates</h3><p>Automatic checks and background downloads.</p></div><span class="version-chip" id="appVersion">v1.8.0</span></div>
-          <div class="setting-row update-auto-row"><span class="setting-icon" data-icon="download"></span><div class="setting-copy"><strong>Automatic updates</strong><span>Download in the background and apply automatically when you quit.</span></div><button id="autoUpdateSwitch" class="switch-control" type="button" role="switch" aria-checked="true" aria-label="Automatic updates"><span></span></button></div>
+        <section class="settings-group update-group"><div class="update-heading"><div><h3><span class="settings-section-icon inline" data-icon="update"></span>Software updates</h3><p>Real installer, silent install, automatic relaunch.</p></div><span class="version-chip" id="appVersion">v1.9.0</span></div>
+          <div class="setting-row update-auto-row"><span class="setting-icon" data-icon="download"></span><div class="setting-copy"><strong>Automatic updates</strong><span>Check automatically, download the new installer, then install silently and relaunch when you confirm — or when you quit.</span></div><button id="autoUpdateSwitch" class="switch-control" type="button" role="switch" aria-checked="true" aria-label="Automatic updates"><span></span></button></div>
           <div id="updateStatus" class="update-status">Checking for updates…</div>
+          <div id="updateProgress" class="update-progress hidden" role="progressbar" aria-label="Update download progress"><div class="update-progress-track"><div id="updateProgressFill" class="update-progress-fill"></div></div><span id="updateProgressLabel" class="update-progress-label"></span></div>
           <div class="update-actions"><button id="checkUpdatesButton" class="secondary-button">Check for updates</button><button id="downloadUpdateButton" class="primary-small hidden">Download update</button></div>
-          <p class="update-hint" id="updateHint">Checks GitHub for the latest Lumen release. On Windows and macOS, updates download and install on restart. On Linux, Lumen opens the release page so you install the new AppImage or deb yourself.</p>
+          <p class="update-hint" id="updateHint">Checks GitHub for the latest Lumen release and downloads the right installer for this computer. On Windows it installs silently (no wizard) and relaunches Lumen; on macOS the new app replaces this one and reopens; on Linux the AppImage replaces itself and relaunches, while a deb install is updated through the release page.</p>
         </section>
       </div>
       <footer class="modal-footer"><span>Space play · ←/→ seek · F fullscreen · Ctrl+V paste · Right-click for more</span><button id="doneSettings" class="primary-small">Done</button></footer>
