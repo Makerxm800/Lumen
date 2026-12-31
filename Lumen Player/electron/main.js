@@ -10,6 +10,9 @@ const {
   MEDIA_EXTENSIONS,
   LIBRARY_SORTS,
   assetForPlatform,
+  updatePlanForPlatform,
+  windowsSilentInstallArgs,
+  validateDownloadSize,
   manualUpdateAsset,
   isNewerVersion,
   isMediaPath,
@@ -557,8 +560,15 @@ ipcMain.handle("clipboard:files", () => {
   ipcMain.handle("update:apply", (_event, downloaded) => applyUpdate(downloaded));
 }
 
+function sendUpdateProgress(progress) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("update-progress", progress);
+  }
+}
+
 async function checkForUpdate() {
-  const assetName = assetForPlatform(process.platform, process.arch);
+  const plan = updatePlanForPlatform(process.platform, process.arch, process.env);
+  const assetName = plan?.assetName || null;
   const manualAsset = manualUpdateAsset(process.platform, process.arch);
   if (!assetName && !manualAsset) throw new Error("Update checks are not available for this platform build.");
   const response = await fetch("https://api.github.com/repos/Makerxm800/Lumen/releases/latest", {
@@ -571,68 +581,111 @@ async function checkForUpdate() {
   if (!version) throw new Error("The latest GitHub release has no version tag.");
   if (!isNewerVersion(version, APP_VERSION)) return { current: true, version: APP_VERSION };
   if (!assetName) {
-    // Linux: AppImage/deb installs are updated by the user, never swapped
-    // behind their back. Report the release honestly with a download link.
+    // Linux .deb / unpackaged: the package manager owns the install, so
+    // report the release honestly with a download link instead of swapping
+    // files behind the user's back.
     const manual = (release.assets || []).find((item) => item.name === manualAsset);
     return {
       current: false,
       manual: true,
-      release: { version, pageUrl: release.html_url, assetName: manualAsset, assetUrl: manual?.browser_download_url || release.html_url }
+      release: { version, pageUrl: release.html_url, assetName: manualAsset, assetUrl: manual?.browser_download_url || release.html_url, assetSize: Number(manual?.size) || 0 }
     };
   }
   const asset = (release.assets || []).find((item) => item.name === assetName);
   if (!asset?.browser_download_url) throw new Error(`The latest release does not include ${assetName}.`);
-  return { current: false, release: { version, pageUrl: release.html_url, assetName, assetUrl: asset.browser_download_url } };
+  return {
+    current: false,
+    release: {
+      version,
+      pageUrl: release.html_url,
+      assetName,
+      assetUrl: asset.browser_download_url,
+      assetSize: Number(asset.size) || 0,
+      kind: plan.kind
+    }
+  };
 }
 
 async function downloadUpdate(release) {
   if (!release || typeof release.assetName !== "string" || typeof release.assetUrl !== "string") throw new Error("The update details are invalid.");
-  const expected = assetForPlatform(process.platform, process.arch);
+  const plan = updatePlanForPlatform(process.platform, process.arch, process.env);
+  const expected = plan?.assetName || null;
   if (!expected || release.assetName !== expected || !isValidUpdateDownloadUrl(release.assetUrl, expected)) {
     throw new Error("The update download link did not match this platform.");
   }
+  const expectedSize = Number(release.assetSize) || 0;
   const response = await fetch(release.assetUrl, { headers: { "User-Agent": "Lumen-Electron-Updater" }, redirect: "follow" });
   if (!response.ok || !response.body) throw new Error(`Update download failed (${response.status}).`);
+  const total = expectedSize || Number(response.headers?.get?.("content-length")) || 0;
   const updatesDirectory = path.join(app.getPath("userData"), "updates");
   await fsp.mkdir(updatesDirectory, { recursive: true });
   const destination = path.join(updatesDirectory, release.assetName);
   const temp = `${destination}.part`;
   const limit = 600 * 1024 * 1024;
   let received = 0;
+  let lastProgressAt = 0;
+  sendUpdateProgress({ phase: "downloading", received: 0, total, percent: 0, version: release.version, assetName: expected });
   const counter = new Transform({
     transform(chunk, _encoding, callback) {
       received += chunk.length;
-      if (received > limit) callback(new Error("The update package is unexpectedly large."));
-      else callback(null, chunk);
+      if (received > limit) { callback(new Error("The update package is unexpectedly large.")); return; }
+      const now = Date.now();
+      if (now - lastProgressAt >= 120) {
+        lastProgressAt = now;
+        sendUpdateProgress({
+          phase: "downloading", received, total,
+          percent: total > 0 ? Math.min(100, Math.round((received / total) * 100)) : null,
+          version: release.version, assetName: expected
+        });
+      }
+      callback(null, chunk);
     }
   });
   try {
     await pipeline(Readable.fromWeb(response.body), counter, fs.createWriteStream(temp));
-    if (received < 1024) throw new Error("The update package looks incomplete.");
+    const verdict = validateDownloadSize(received, expectedSize);
+    if (!verdict.ok) throw new Error(verdict.reason);
     await fsp.rm(destination, { force: true });
     await fsp.rename(temp, destination);
   } catch (error) {
     await fsp.rm(temp, { force: true }).catch(() => {});
+    sendUpdateProgress({ phase: "error", received, total, message: error.message, version: release.version, assetName: expected });
     throw error;
   }
-  stagedUpdate = { path: destination, version: release.version, assetName: release.assetName };
+  stagedUpdate = { path: destination, version: release.version, assetName: release.assetName, size: received, kind: plan.kind };
+  sendUpdateProgress({ phase: "ready", received, total: total || received, percent: 100, version: release.version, assetName: expected });
   return stagedUpdate;
 }
 
 async function applyUpdate(downloaded) {
   if (!downloaded || typeof downloaded.path !== "string" || typeof downloaded.assetName !== "string") throw new Error("The downloaded update details are invalid.");
-  const expected = assetForPlatform(process.platform, process.arch);
+  const plan = updatePlanForPlatform(process.platform, process.arch, process.env);
+  const expected = plan?.assetName || null;
   const updatesDirectory = path.resolve(app.getPath("userData"), "updates");
   const archivePath = path.resolve(downloaded.path);
-  if (downloaded.assetName !== expected || path.dirname(archivePath) !== updatesDirectory || path.basename(archivePath) !== expected || !fs.existsSync(archivePath)) {
+  if (!expected || downloaded.assetName !== expected || path.dirname(archivePath) !== updatesDirectory || path.basename(archivePath) !== expected || !fs.existsSync(archivePath)) {
     throw new Error("The update package is not a verified package for this installation.");
   }
+  // Re-validate the staged file on disk right before installing: a partial
+  // or swapped file must never reach the installer.
+  const stat = await fsp.stat(archivePath);
+  const verdict = validateDownloadSize(stat.size, Number(downloaded.size) || 0);
+  if (!verdict.ok) throw new Error(verdict.reason);
+  sendUpdateProgress({ phase: "installing", received: stat.size, total: stat.size, percent: 100, version: downloaded.version, assetName: expected });
+
   if (process.platform === "win32") {
-    await fsp.access(path.dirname(process.execPath), fs.constants.W_OK);
+    // Real silent install: a detached helper waits for Lumen to exit (so no
+    // file is locked), runs the downloaded NSIS installer with /S (no
+    // wizard) and --force-run (relaunch the new version), logs the result,
+    // and relaunches the previous build if the installer fails.
     const helperPath = path.join(updatesDirectory, "apply-update.ps1");
-    const helper = `param([int]$ProcessId,[string]$ArchivePath,[string]$InstallDir)\n$ErrorActionPreference = 'Stop'\n$stage = Join-Path $env:TEMP ('lumen-update-' + [guid]::NewGuid().ToString('N'))\ntry {\n  Wait-Process -Id $ProcessId -ErrorAction SilentlyContinue\n  Expand-Archive -LiteralPath $ArchivePath -DestinationPath $stage -Force\n  $exe = Get-ChildItem -LiteralPath $stage -Filter 'Lumen.exe' -File -Recurse | Select-Object -First 1\n  if (-not $exe) { throw 'The update archive does not contain Lumen.exe' }\n  Get-ChildItem -LiteralPath $exe.Directory.FullName -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $InstallDir -Recurse -Force }\n  Start-Process -FilePath (Join-Path $InstallDir 'Lumen.exe')\n} finally { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }\n`;
+    const silentArgs = windowsSilentInstallArgs().map((arg) => `'${arg}'`).join(",");
+    const helper = `param([int]$ProcessId,[string]$InstallerPath,[string]$FallbackExe,[string]$LogPath)\n$ErrorActionPreference = 'Stop'\nfunction Log($msg) { try { Add-Content -LiteralPath $LogPath -Value ("{0} {1}" -f (Get-Date -Format o), $msg) } catch {} }\ntry {\n  Wait-Process -Id $ProcessId -ErrorAction SilentlyContinue\n  Log "Installing $InstallerPath silently"\n  $proc = Start-Process -FilePath $InstallerPath -ArgumentList @(${silentArgs}) -Wait -PassThru\n  Log "Installer exit code $($proc.ExitCode)"\n  if ($proc.ExitCode -ne 0) { throw "Installer exited with code $($proc.ExitCode)" }\n} catch {\n  Log "Silent update failed: $_"\n  if (Test-Path -LiteralPath $FallbackExe) { Start-Process -FilePath $FallbackExe }\n}\n`;
     await fsp.writeFile(helperPath, helper, "utf8");
-    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helperPath, "-ProcessId", String(process.pid), "-ArchivePath", archivePath, "-InstallDir", path.dirname(process.execPath)], { detached: true, windowsHide: true, stdio: "ignore" });
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helperPath,
+      "-ProcessId", String(process.pid), "-InstallerPath", archivePath,
+      "-FallbackExe", process.execPath, "-LogPath", path.join(updatesDirectory, "update.log")],
+      { detached: true, windowsHide: true, stdio: "ignore" });
     child.once("error", (error) => { updateApplyStarted = false; stagedUpdate = downloaded; console.error("Could not start the update helper:", error); });
     updateApplyStarted = true;
     stagedUpdate = null;
@@ -651,6 +704,29 @@ async function applyUpdate(downloaded) {
     await fsp.writeFile(helperPath, helper, { encoding: "utf8", mode: 0o700 });
     const child = spawn("/bin/sh", [helperPath, String(process.pid), archivePath, bundlePath], { detached: true, stdio: "ignore" });
     child.once("error", (error) => { updateApplyStarted = false; stagedUpdate = downloaded; console.error("Could not start the update helper:", error); });
+    updateApplyStarted = true;
+    stagedUpdate = null;
+    child.unref();
+    app.quit();
+    return true;
+  }
+
+  if (process.platform === "linux" && plan.kind === "appimage-replace") {
+    // Replace the running AppImage file with the validated download, then
+    // relaunch it. The old file is kept until the new one is in place; any
+    // failure leaves the current install untouched and reports honestly.
+    const target = path.resolve(process.env.APPIMAGE);
+    const staged = `${target}.lumen-new`;
+    await fsp.copyFile(archivePath, staged);
+    await fsp.chmod(staged, 0o755);
+    const stagedStat = await fsp.stat(staged);
+    if (stagedStat.size !== stat.size) {
+      await fsp.rm(staged, { force: true }).catch(() => {});
+      throw new Error("The staged AppImage did not match the downloaded update.");
+    }
+    await fsp.rename(staged, target);
+    const child = spawn(target, [], { detached: true, stdio: "ignore", env: { ...process.env, APPIMAGE: target } });
+    child.once("error", (error) => { updateApplyStarted = false; console.error("Could not relaunch the updated AppImage:", error); });
     updateApplyStarted = true;
     stagedUpdate = null;
     child.unref();

@@ -1,12 +1,12 @@
 # Lumen Player
 
-Lumen is an Electron desktop media player for local audio and video: a persistent library, a play queue, and polished playback controls in one interface. The current release is **v1.8.0** for Windows, macOS, and Linux.
+Lumen is an Electron desktop media player for local audio and video: a persistent library, a play queue, and polished playback controls in one interface. The current release is **v1.9.0** for Windows, macOS, and Linux.
 
 ![Lumen Player](../docs/images/player-audio.png)
 
 ## Install
 
-Download a build from the [Lumen v1.8.0 release page](https://github.com/Makerxm800/Lumen/releases/tag/v1.8.0).
+Download a build from the [Lumen v1.9.0 release page](https://github.com/Makerxm800/Lumen/releases/tag/v1.9.0).
 
 - **Windows x64:** `Lumen-Windows-x64.exe` installs per-user with shortcuts and an uninstaller; `Lumen-Windows-x64.zip` is portable. Both include the mpv runtime.
 - **macOS:** use the `.dmg` for the usual install or the `.zip`; `arm64` for Apple silicon, `x64` for Intel. For formats Chromium cannot play, install mpv (`brew install mpv`).
@@ -29,7 +29,7 @@ Lumen registers common media extensions, so "Open with Lumen" and double-clickin
 - **VLC-style tools:** resume where you left off (per file, toggle in Settings), A-B loop with visible range, frame snapshot to Pictures/Lumen, aspect ratio Auto/16:9/4:3/21:9/Fill, equalizer presets (Flat/Bass/Vocal/Treble/Night, inline playback), audio/subtitle delay steppers (mpv applies both directions; inline playback delays audio forward only), recent media, and playlist export/import.
 - **Video tools:** seek-frame preview, zoom and pan (buttons, Ctrl+wheel, pinch), split comparison, picture in picture, fullscreen, and mpv audio/subtitle tracks.
 - **Settings:** appearance with smaller theme cards, library layout, Interface & text size (Small/Normal/Large, live, persisted; Small is the compact default), motion with reduced-motion respect, playback toggles, resume/EQ/aspect/delays, language, updates (current version, Check for updates, automatic-updates toggle), and a Windows administrator restart option.
-- **Updates:** checks the official GitHub release; Windows/macOS download in the background and install on quit or **Restart and install**; Linux shows the new release to download manually. Downloads are validated against the exact expected asset.
+- **Updates:** checks the latest official GitHub release and downloads the exact installer for the platform/architecture with progress, validating the asset name and byte size before staging it. Windows runs the NSIS installer silently (`/S --force-run`) and relaunches; macOS swaps the app bundle and reopens; Linux AppImage replaces itself and relaunches, while a deb install stays manual via the release page. Install happens on **Install now & relaunch**, or on quit when automatic updates downloaded it.
 
 ## Keyboard shortcuts
 
@@ -54,7 +54,7 @@ Chromium plays the formats it can decode inline (MP4/WebM/MP3/FLAC and friends).
 
 ## Develop
 
-Requirements: Node.js 22 or later. Windows packaging also needs PowerShell and 7-Zip for the pinned mpv runtime.
+Requirements: Node.js 24 LTS or later. Windows packaging also needs PowerShell and 7-Zip for the pinned mpv runtime.
 
 ```sh
 npm ci

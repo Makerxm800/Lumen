@@ -41,7 +41,7 @@ test("renderer boots with matching elements, no broken selectors, and an idle pl
   const { document } = dom.window;
   assert.equal(document.querySelector("#pageHeading").textContent, "Now Playing");
   assert.equal(document.querySelector("#trackTitle").textContent, "Nothing playing");
-  assert.equal(document.querySelector("#appVersion").textContent, "v1.8.0");
+  assert.equal(document.querySelector("#appVersion").textContent, "v1.9.0");
   assert.equal(document.querySelector("#queueCount").textContent, "0");
   assert.equal(document.querySelector("#libraryEmpty").classList.contains("hidden"), false);
   assert.equal(document.querySelector("#addMediaButton"), null, "file import belongs on the Library page");
@@ -580,10 +580,13 @@ test("updates section shows version, check button, auto toggle, honest hint", as
   const dom = bootRenderer(savedState());
   const { window } = dom; const { document } = window;
   await tick(window);
-  assert.equal(document.querySelector("#appVersion").textContent, "v1.8.0");
+  assert.equal(document.querySelector("#appVersion").textContent, "v1.9.0");
   assert.equal(document.querySelector("#checkUpdatesButton").textContent, "Check for updates");
   assert.ok(document.querySelector("#updateHint").textContent.includes("GitHub"));
   assert.ok(document.querySelector("#updateHint").textContent.includes("Linux"));
+  assert.ok(document.querySelector("#updateHint").textContent.includes("silently"));
+  assert.ok(document.querySelector("#updateProgress"), "download progress bar exists");
+  assert.ok(document.querySelector(".sidebar #settingsButton"), "circular gear lives in the rail");
   const toggle = document.querySelector("#autoUpdateSwitch");
   const before = toggle.getAttribute("aria-checked");
   toggle.click();

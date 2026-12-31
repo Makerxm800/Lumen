@@ -135,22 +135,33 @@ const snapshotDir = path.join(workDir, "snapshots");
 const playlistDir = path.join(workDir, "playlists");
 process.env.LUMEN_SNAPSHOT_DIR = snapshotDir;
 process.env.LUMEN_PLAYLIST_DIR = playlistDir;
-let mockLatestTag = "v1.8.0";
+let mockLatestTag = "v1.9.0";
+// Pretend Lumen is running as an AppImage so the Linux self-update path
+// (download -> size validation -> ready to install) is exercised for real,
+// with only the GitHub responses mocked. The install click itself is not
+// pressed here: it would replace this dummy file and relaunch it.
+process.env.APPIMAGE = path.join(workDir, "Lumen.AppImage");
+fs.writeFileSync(process.env.APPIMAGE, "dummy-appimage");
+const updatePayload = Buffer.alloc(2_500_000, 7);
 const realFetch = global.fetch;
 global.fetch = async (url, options) => {
-  if (String(url).includes("api.github.com/repos/Makerxm800/Lumen/releases/latest")) {
+  const href = String(url);
+  if (href.includes("api.github.com/repos/Makerxm800/Lumen/releases/latest")) {
     return {
       ok: true, status: 200,
       json: async () => ({
         tag_name: mockLatestTag,
         html_url: `https://github.com/Makerxm800/Lumen/releases/tag/${mockLatestTag}`,
         assets: [
-          { name: "Lumen-Linux-x64.AppImage", browser_download_url: "https://github.com/Makerxm800/Lumen/releases/download/x/Lumen-Linux-x64.AppImage" },
-          { name: "Lumen-Windows-x64.zip", browser_download_url: "https://github.com/Makerxm800/Lumen/releases/download/x/Lumen-Windows-x64.zip" },
-          { name: "Lumen-macOS-arm64.zip", browser_download_url: "https://github.com/Makerxm800/Lumen/releases/download/x/Lumen-macOS-arm64.zip" }
+          { name: "Lumen-Linux-x64.AppImage", size: updatePayload.length, browser_download_url: `https://github.com/Makerxm800/Lumen/releases/download/${mockLatestTag}/Lumen-Linux-x64.AppImage` },
+          { name: "Lumen-Windows-x64.exe", size: updatePayload.length, browser_download_url: `https://github.com/Makerxm800/Lumen/releases/download/${mockLatestTag}/Lumen-Windows-x64.exe` },
+          { name: "Lumen-macOS-arm64.zip", size: updatePayload.length, browser_download_url: `https://github.com/Makerxm800/Lumen/releases/download/${mockLatestTag}/Lumen-macOS-arm64.zip` }
         ]
       })
     };
+  }
+  if (href.includes("/releases/download/") && href.endsWith("Lumen-Linux-x64.AppImage")) {
+    return new Response(updatePayload, { status: 200, headers: { "content-length": String(updatePayload.length) } });
   }
   return realFetch(url, options);
 };
@@ -208,6 +219,8 @@ app.whenReady().then(async () => {
     step("boot and library load");
     await waitFor("queue to populate", `document.querySelector('#queueCount')?.textContent === '${media.length}'`);
     check("preload bridge is available", await js(`typeof window.lumen`) === "object");
+    check("exactly one circular settings gear, in the rail", await js(`document.querySelectorAll('#settingsButton').length`) === 1
+      && await js(`Boolean(document.querySelector('.sidebar #settingsButton'))`));
     check("library loaded from disk", await js(`document.querySelector('#queueCount').textContent`) === String(media.length),
       `${media.length} items`);
     await shot("player-empty.png");
@@ -381,7 +394,7 @@ app.whenReady().then(async () => {
     await sleep(750);
     await shot("settings.png");
     const version = await js(`document.querySelector('#appVersion').textContent`);
-    check("settings shows current version", version === "v1.8.0", version);
+    check("settings shows current version", version === "v1.9.0", version);
     check("settings has Check for updates + auto toggle", await js(`document.querySelector('#checkUpdatesButton').textContent`) === "Check for updates"
       && await js(`Boolean(document.querySelector('#autoUpdateSwitch'))`));
     const themeHeight = () => js(`document.querySelector('.theme-card').getBoundingClientRect().height`);
@@ -398,24 +411,39 @@ app.whenReady().then(async () => {
     // Updater with mocked GitHub latest release: up to date, then update available (Linux manual path)
     await js(`document.querySelector('#checkUpdatesButton').scrollIntoView({ block: 'center' })`);
     await sleep(450);
-    await shot("settings-updates.png");
     await js(`document.querySelector('#checkUpdatesButton').click()`);
     await sleep(900);
     const upToDate = await js(`document.querySelector('#updateStatus').textContent`);
-    check("updater reports up to date (mocked v1.8.0)", upToDate.includes("latest version") && upToDate.includes("v1.8.0"), upToDate);
-    mockLatestTag = "v1.9.0";
+    check("updater reports up to date (mocked v1.9.0)", upToDate.includes("latest version") && upToDate.includes("v1.9.0"), upToDate);
+    mockLatestTag = "v2.0.0";
     await js(`document.querySelector('#checkUpdatesButton').click()`);
     await sleep(900);
     const updateAvailable = await js(`document.querySelector('#updateStatus').textContent`);
     const updateButton = await js(`document.querySelector('#downloadUpdateButton').textContent`);
-    check("updater reports update available with version", updateAvailable.includes("v1.9.0"), updateAvailable);
-    check("Linux updater offers the release page (manual install)", process.platform !== "linux" || updateButton.includes("release page"), updateButton);
+    check("updater reports update available with version and asset", updateAvailable.includes("v2.0.0") && updateAvailable.includes("Lumen-Linux-x64.AppImage"), updateAvailable);
+    check("AppImage updater offers a real download (not just the release page)", process.platform !== "linux" || updateButton.includes("Download update"), updateButton);
+    if (process.platform === "linux") {
+      await js(`document.querySelector('#downloadUpdateButton').click()`);
+      await waitFor("update download to verify", `document.querySelector('#updateStatus').textContent.includes('verified')`, 15000);
+      const progressLabel = await js(`document.querySelector('#updateProgressLabel').textContent`);
+      const installButton = await js(`document.querySelector('#downloadUpdateButton').textContent`);
+      check("update downloads with progress and size-verifies", progressLabel.includes("100%"), progressLabel);
+      check("verified update offers silent install + relaunch", installButton.includes("Install now"), installButton);
+      const stagedFile = path.join(userData, "updates", "Lumen-Linux-x64.AppImage");
+      check("staged update file matches the asset size", fs.existsSync(stagedFile) && fs.statSync(stagedFile).size === updatePayload.length,
+        fs.existsSync(stagedFile) ? `${fs.statSync(stagedFile).size} bytes` : "missing");
+      await js(`document.querySelector('#updateStatus').scrollIntoView({ block: 'center' })`);
+      await sleep(450);
+      await shot("settings-updates.png");
+    }
     await js(`document.querySelector('.settings-modal').scrollTop = 0`);
     await sleep(350);
     await js(`document.querySelector('#ambientSwitch').click()`);
     await sleep(300);
     check("ambient toggle switches off", await js(`document.querySelector('#ambientSwitch').getAttribute('aria-checked')`) === "false");
     await js(`document.querySelector('#ambientSwitch').click()`);
+    await js(`document.querySelector('.settings-content').scrollTop = 0`);
+    await sleep(300);
     await js(`document.querySelector('[data-theme-choice="light"]').click()`);
     await sleep(550);
     check("light theme applies", await js(`document.documentElement.dataset.theme`) === "light");
