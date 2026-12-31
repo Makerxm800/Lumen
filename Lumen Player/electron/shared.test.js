@@ -7,6 +7,9 @@ const {
   isMediaPath,
   shouldUseBrowser,
   assetForPlatform,
+  updatePlanForPlatform,
+  windowsSilentInstallArgs,
+  validateDownloadSize,
   manualUpdateAsset,
   parseVersion,
   isNewerVersion,
@@ -33,12 +36,29 @@ test("browser playback is limited to formats supported by Chromium", () => {
 });
 
 test("updater assets match supported OS and architecture", () => {
-  assert.equal(assetForPlatform("win32", "x64"), "Lumen-Windows-x64.zip");
+  // Windows downloads the real NSIS installer for a silent /S install.
+  assert.equal(assetForPlatform("win32", "x64"), "Lumen-Windows-x64.exe");
+  assert.deepEqual(updatePlanForPlatform("win32", "x64"), { assetName: "Lumen-Windows-x64.exe", kind: "nsis-silent" });
+  assert.deepEqual(windowsSilentInstallArgs(), ["/S", "--force-run"]);
   assert.equal(assetForPlatform("darwin", "arm64"), "Lumen-macOS-arm64.zip");
   assert.equal(assetForPlatform("darwin", "x64"), "Lumen-macOS-x64.zip");
+  assert.equal(updatePlanForPlatform("darwin", "arm64").kind, "zip-swap");
+  // Linux self-updates only as a running AppImage; deb stays manual.
   assert.equal(assetForPlatform("linux", "x64"), null);
+  assert.equal(assetForPlatform("linux", "x64", {}), null);
+  assert.deepEqual(
+    updatePlanForPlatform("linux", "x64", { APPIMAGE: "/home/user/Lumen.AppImage" }),
+    { assetName: "Lumen-Linux-x64.AppImage", kind: "appimage-replace" }
+  );
   assert.equal(manualUpdateAsset("linux", "x64"), "Lumen-Linux-x64.AppImage");
   assert.equal(manualUpdateAsset("win32", "x64"), null);
+});
+
+test("update download size validation rejects partial or fake packages", () => {
+  assert.equal(validateDownloadSize(91_000_000, 91_000_000).ok, true);
+  assert.equal(validateDownloadSize(50_000_000, 91_000_000).ok, false);
+  assert.equal(validateDownloadSize(512, 0).ok, false);
+  assert.equal(validateDownloadSize(91_000_000, 0).ok, true);
 });
 
 test("semantic version comparisons handle stable and pre-release tags", () => {
@@ -108,10 +128,10 @@ test("command-line media paths are picked out for file associations", () => {
 });
 
 test("update download URLs must match the official release asset", () => {
-  const good = "https://github.com/Makerxm800/Lumen/releases/download/v1.8.0/Lumen-Windows-x64.zip";
-  assert.equal(isValidUpdateDownloadUrl(good, "Lumen-Windows-x64.zip"), true);
+  const good = "https://github.com/Makerxm800/Lumen/releases/download/v1.9.0/Lumen-Windows-x64.exe";
+  assert.equal(isValidUpdateDownloadUrl(good, "Lumen-Windows-x64.exe"), true);
   assert.equal(isValidUpdateDownloadUrl(good, "Lumen-macOS-arm64.zip"), false);
-  assert.equal(isValidUpdateDownloadUrl(good.replace("github.com", "evil.example"), "Lumen-Windows-x64.zip"), false);
-  assert.equal(isValidUpdateDownloadUrl("http://github.com/Makerxm800/Lumen/releases/download/v1.8.0/Lumen-Windows-x64.zip", "Lumen-Windows-x64.zip"), false);
-  assert.equal(isValidUpdateDownloadUrl("not a url", "Lumen-Windows-x64.zip"), false);
+  assert.equal(isValidUpdateDownloadUrl(good.replace("github.com", "evil.example"), "Lumen-Windows-x64.exe"), false);
+  assert.equal(isValidUpdateDownloadUrl("http://github.com/Makerxm800/Lumen/releases/download/v1.9.0/Lumen-Windows-x64.exe", "Lumen-Windows-x64.exe"), false);
+  assert.equal(isValidUpdateDownloadUrl("not a url", "Lumen-Windows-x64.exe"), false);
 });

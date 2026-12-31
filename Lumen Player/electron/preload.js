@@ -46,6 +46,11 @@ contextBridge.exposeInMainWorld("lumen", Object.freeze({
   checkUpdate: () => ipcRenderer.invoke("update:check"),
   downloadUpdate: (release) => ipcRenderer.invoke("update:download", release),
   applyUpdate: (downloaded) => ipcRenderer.invoke("update:apply", downloaded),
+  onUpdateProgress: (callback) => {
+    const listener = (_event, progress) => callback(progress && typeof progress === "object" ? progress : {});
+    ipcRenderer.on("update-progress", listener);
+    return () => ipcRenderer.removeListener("update-progress", listener);
+  },
   onPlaybackError: (callback) => {
     const listener = (_event, message) => callback(String(message));
     ipcRenderer.on("playback-error", listener);

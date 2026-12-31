@@ -39,14 +39,49 @@ function shouldUseBrowser(filePath, canPlayType) {
   return false;
 }
 
-// The asset the in-app updater downloads for each platform. Linux builds are
-// AppImage/deb packages managed by the user/package manager, so the updater
-// points at the release page instead of swapping files (manual: true).
-function assetForPlatform(platform, arch) {
-  if (platform === "win32" && arch === "x64") return "Lumen-Windows-x64.zip";
-  if (platform === "darwin" && arch === "arm64") return "Lumen-macOS-arm64.zip";
-  if (platform === "darwin" && arch === "x64") return "Lumen-macOS-x64.zip";
+// The asset the in-app updater downloads for each platform, and how it is
+// installed once downloaded:
+// - Windows: the real NSIS installer (.exe), run silently with /S, then the
+//   installer relaunches Lumen (--force-run). No wizard clicks.
+// - macOS: the .zip app bundle, swapped in place by a helper, then reopened.
+// - Linux: only when Lumen itself is running as an AppImage (APPIMAGE env
+//   set by the AppImage runtime) can it replace its own file and relaunch.
+//   A .deb install belongs to the package manager, so that path stays manual
+//   (release page) instead of pretending to self-update.
+function updatePlanForPlatform(platform, arch, env = {}) {
+  if (platform === "win32" && arch === "x64") {
+    return { assetName: "Lumen-Windows-x64.exe", kind: "nsis-silent" };
+  }
+  if (platform === "darwin" && (arch === "arm64" || arch === "x64")) {
+    return { assetName: `Lumen-macOS-${arch}.zip`, kind: "zip-swap" };
+  }
+  if (platform === "linux" && arch === "x64" && env && typeof env.APPIMAGE === "string" && env.APPIMAGE) {
+    return { assetName: "Lumen-Linux-x64.AppImage", kind: "appimage-replace" };
+  }
   return null;
+}
+
+function assetForPlatform(platform, arch, env = {}) {
+  return updatePlanForPlatform(platform, arch, env)?.assetName || null;
+}
+
+// Silent NSIS arguments: /S = no wizard, --force-run = relaunch Lumen when
+// the install finishes (electron-builder NSIS template support).
+function windowsSilentInstallArgs() {
+  return ["/S", "--force-run"];
+}
+
+// A downloaded update is only trusted when its byte count matches the size
+// GitHub reported for the asset. Unknown size still needs a sane floor so a
+// truncated/error page can never be staged as an installer.
+function validateDownloadSize(received, expected) {
+  const got = Number(received) || 0;
+  const want = Number(expected) || 0;
+  if (got < 1024) return { ok: false, reason: "The update package looks incomplete." };
+  if (want > 0 && got !== want) {
+    return { ok: false, reason: `The update download was incomplete (${got} of ${want} bytes). Try again.` };
+  }
+  return { ok: true, reason: "" };
 }
 
 function manualUpdateAsset(platform, arch) {
@@ -175,6 +210,9 @@ module.exports = {
   isMediaPath,
   shouldUseBrowser,
   assetForPlatform,
+  updatePlanForPlatform,
+  windowsSilentInstallArgs,
+  validateDownloadSize,
   manualUpdateAsset,
   parseVersion,
   isNewerVersion,
